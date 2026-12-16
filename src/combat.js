@@ -88,7 +88,7 @@ export class Gun {
     const up = (r.up + (Math.random() - 0.5) * 2 * r.upVar) * (i < 3 ? 1.15 : 1) * m;
     if (i === 8) this.driftSign = Math.random() < 0.5 ? -1 : 1;
     const side = ((Math.random() - 0.5) * 2 * r.side + (i > 6 ? this.driftSign * r.side * 0.55 : 0)) * m;
-    this.recoilP = Math.min(9, this.recoilP + up);
+    this.recoilP = Math.min(6, this.recoilP + up);
     this.recoilY = Math.max(-4, Math.min(4, this.recoilY + side));
     this.bloom = Math.min(s.bloomMax, this.bloom + s.bloom);
     this.lastShot = performance.now() / 1000;

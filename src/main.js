@@ -412,7 +412,7 @@ function shoot(gst, now) {
 
   vm.fire();
   audio.play(gunDef.sound);
-  shake += 0.004;
+  shake += 0.0025;
   // 총구 위치 (화면상 총구를 지나는 광선)
   vm.muzzleNDC(ndc);
   const m = tmpV.set(ndc.x, ndc.y, 0.5).unproject(camera).sub(camera.position).normalize();
