@@ -233,6 +233,7 @@ let adsT = 0;
 let sprintRecover = 0;
 let wasSprinting = false;
 let shake = 0;
+let crossGap = 14;
 const camFx = { bob: 0, roll: 0, sprintFov: 0 };
 let fpsFrames = 0, fpsTime = 0, fpsShown = 0;
 const fpsSamples = [];
@@ -371,8 +372,11 @@ function playFrame(dt, now) {
   // 화면 표시
   const spread = gun.spread(gst);
   const half = Math.tan((camera.fov * DEG) / 2);
-  const gap = (Math.tan(spread * DEG) / half) * (window.innerHeight / 2) + 3;
-  hud.crosshair(gap, settings.crosshair, player.sprinting, adsT > 0.5);
+  // 조준점 간격 = 실제 탄이 퍼지는 반지름 (점프·착지 때 툭 튀지 않게 부드럽게)
+  const gapT = (Math.tan(spread * DEG) / half) * (window.innerHeight / 2) + 3;
+  crossGap += (gapT - crossGap) * (1 - Math.exp(-(gapT > crossGap ? 30 : 14) * dt));
+  BF.crossGap = crossGap; BF.crossGapTarget = gapT;
+  hud.crosshair(crossGap, settings.crosshair, player.sprinting, adsT > 0.5);
   hud.setAmmo(gun.ammo, gunDef.mag);
   hud.setReload(gun.reloadProgress);
   hud.setPing('핑 — (혼자)');
