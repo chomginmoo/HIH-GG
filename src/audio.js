@@ -1,5 +1,6 @@
 // 효과음 합성 (Web Audio, 소리 파일 없음)
 let ctx = null, master = null, noiseBuf = null, verb = null;
+let bus = null; // 지금 소리를 내보낼 곳 (보통 master, 멀리서 나는 소리는 거리·방향 노드)
 let volume = 0.7;
 
 export function initAudio() {
@@ -13,6 +14,7 @@ export function initAudio() {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -10; comp.ratio.value = 6;
   master.connect(comp).connect(ctx.destination);
+  bus = master;
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -27,7 +29,7 @@ export function initAudio() {
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
 export function audioTime() { return ctx ? ctx.currentTime : 0; }
 
-function noise(t, dur, { type = 'bandpass', freq = 1000, q = 1, gain = 1, attack = 0.002, decay = dur, out = master, rate = 1, sweep = 0 } = {}) {
+function noise(t, dur, { type = 'bandpass', freq = 1000, q = 1, gain = 1, attack = 0.002, decay = dur, out = bus, rate = 1, sweep = 0 } = {}) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuf; src.playbackRate.value = rate;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
@@ -41,7 +43,7 @@ function noise(t, dur, { type = 'bandpass', freq = 1000, q = 1, gain = 1, attack
   return g;
 }
 
-function tone(t, dur, { freq = 440, to = null, type = 'sine', gain = 0.3, attack = 0.003, out = master } = {}) {
+function tone(t, dur, { freq = 440, to = null, type = 'sine', gain = 0.3, attack = 0.003, out = bus } = {}) {
   const o = ctx.createOscillator(); o.type = type;
   o.frequency.setValueAtTime(freq, t);
   if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
@@ -59,7 +61,7 @@ const SND = {
     const t = ctx.currentTime, p = 0.94 + Math.random() * 0.12;
     noise(t, 0.09, { type: 'highpass', freq: 1800 * p, gain: 0.55, decay: 0.07 });
     const g = noise(t, 0.22, { type: 'lowpass', freq: 2600 * p, q: 0.7, gain: 0.9, decay: 0.2, sweep: 0.25 });
-    g.connect(verb);
+    if (bus === master) g.connect(verb);
     tone(t, 0.14, { freq: 150 * p, to: 48, type: 'triangle', gain: 0.9 });
     tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
   },
@@ -122,6 +124,25 @@ const IMPACT = {
 
 export function play(name) { if (ctx && SND[name]) SND[name](); }
 export function playStep(surface, loud = 1) { if (ctx) (STEP[surface] || STEP.concrete)(ctx.currentTime, loud); }
+
+// 다른 사람이 낸 소리: 거리만큼 작게, 방향(pan -1 왼쪽 ~ 1 오른쪽)에 맞춰 좌우로
+function through(gain, pan, fn) {
+  if (!ctx || gain < 0.01) return;
+  const g = ctx.createGain(); g.gain.value = gain;
+  let node = g;
+  if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); node = p; }
+  node.connect(master);
+  bus = g;
+  try { fn(); } finally { bus = master; }
+  setTimeout(() => { try { node.disconnect(); g.disconnect(); } catch { /* 무시 */ } }, 1500);
+}
+export function distGain(dist, near = 6, far = 90) {
+  if (dist <= near) return 1;
+  if (dist >= far) return 0;
+  return Math.pow(near / dist, 0.85) * (1 - (dist - near) / (far - near) * 0.3);
+}
+export function playAt(name, dist, pan) { if (SND[name]) through(distGain(dist) * 0.9, pan * 0.8, () => SND[name]()); }
+export function playStepAt(surface, loud, dist, pan) { through(distGain(dist, 2, 30), pan * 0.8, () => (STEP[surface] || STEP.concrete)(ctx.currentTime, loud)); }
 export function playImpact(surface, dist) {
   if (!ctx || dist > 40) return;
   (IMPACT[surface] || IMPACT.concrete)(ctx.currentTime + dist / 340);

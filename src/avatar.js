@@ -1,0 +1,340 @@
+// 다른 플레이어의 블록 캐릭터: 받은 위치를 50ms 늦게 보간해서 부드럽게 움직이고,
+// 속도·앉기·점프·달리기에 맞춰 팔다리를 움직인다.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BODY } from './config.js';
+
+export const INTERP_DELAY = 50; // ms
+const EXTRAP_MAX = 120;         // 패킷이 늦을 때 앞으로 내다보는 최대 시간(ms)
+
+// 셔츠 색 (입장 순서대로 겹치지 않게 고름)
+export const SKINS = [
+  { name: '주황', shirt: 0xe8812f, dark: 0xb5601c },
+  { name: '파랑', shirt: 0x3b7be0, dark: 0x2a5aa8 },
+  { name: '초록', shirt: 0x3fae55, dark: 0x2d803e },
+  { name: '보라', shirt: 0x8d5ad8, dark: 0x6741a3 },
+  { name: '빨강', shirt: 0xd8443a, dark: 0xa3302a },
+  { name: '하늘', shirt: 0x37b9d6, dark: 0x2689a0 },
+  { name: '노랑', shirt: 0xe3c13a, dark: 0xad9228 },
+  { name: '분홍', shirt: 0xe46fa8, dark: 0xad527e },
+];
+const SKIN_TONES = [0xf0c8a0, 0xe0b088, 0xc99068, 0xa8744e];
+const HAIR = [0x3a2a1e, 0x1e1a18, 0x6b4426, 0x8a6a3a];
+
+function canvasTex(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
+function faceTex(skin, hair) {
+  return canvasTex((g) => {
+    g.fillStyle = hex(skin); g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(hair); g.fillRect(0, 0, 16, 4); g.fillRect(0, 4, 2, 3); g.fillRect(14, 4, 2, 3);
+    g.fillStyle = '#ffffff'; g.fillRect(3, 7, 3, 2); g.fillRect(10, 7, 3, 2);
+    g.fillStyle = '#1d2330'; g.fillRect(4, 7, 2, 2); g.fillRect(10, 7, 2, 2);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(6, 12, 4, 1);
+  });
+}
+function sideTex(skin, hair) {
+  return canvasTex((g) => {
+    g.fillStyle = hex(skin); g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(hair); g.fillRect(0, 0, 16, 5); g.fillRect(9, 5, 7, 4);
+  });
+}
+function backTex(hair) {
+  return canvasTex((g) => { g.fillStyle = hex(hair); g.fillRect(0, 0, 16, 16); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, 12, 16, 4); });
+}
+function shirtFront(sk) {
+  return canvasTex((g) => {
+    g.fillStyle = hex(sk.shirt); g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(sk.dark); g.fillRect(0, 12, 16, 4); g.fillRect(7, 0, 2, 12);
+    g.fillStyle = '#3a3f47'; g.fillRect(2, 3, 4, 4); g.fillRect(10, 3, 4, 4); // 주머니(조끼)
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(2, 3, 4, 1); g.fillRect(10, 3, 4, 1);
+  });
+}
+
+// 3인칭 총 모델 (한 번만 받아서 복제)
+const gunCache = new Map();
+function loadGun(url) {
+  if (!gunCache.has(url)) {
+    gunCache.set(url, new GLTFLoader().loadAsync(url).then((g) => {
+      g.scene.traverse((o) => {
+        if (o.isMesh) o.material = new THREE.MeshLambertMaterial({ color: o.material.color.clone().multiplyScalar(1.6) });
+      });
+      return g.scene;
+    }).catch(() => null));
+  }
+  return gunCache.get(url);
+}
+
+function box(w, h, d, mat, pivot = [0, 0, 0]) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.translate(pivot[0], pivot[1], pivot[2]);
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true;
+  return m;
+}
+
+const LEG = 0.4; // 허벅지·종아리 길이
+const lerpAngle = (a, b, t) => {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+};
+const damp = (cur, to, k, dt) => cur + (to - cur) * (1 - Math.exp(-k * dt));
+
+export class RemotePlayer {
+  constructor(scene, { id, nick, skin = 0, gunUrl }) {
+    this.id = id;
+    this.nick = nick;
+    this.scene = scene;
+    this.snaps = [];          // {t(보낸 쪽 ms), x,y,z,yaw,pitch,vx,vy,vz,flags}
+    this.offset = null;       // 받은 시각 - 보낸 시각 (가장 작은 값 ≈ 시계 차이 + 최소 지연)
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0;
+    this.flags = 0;
+    this.seen = false;
+    this.lastRecv = 0;
+    this.ping = 0;
+    this.walk = 0; this.walkAmt = 0; this.crouchT = 0; this.airT = 0; this.sprintT = 0; this.adsT = 0;
+    this.stepDist = 0;
+    this.events = [];
+    this.flashT = 0;
+    this.build(skin, gunUrl);
+  }
+
+  build(skinIdx, gunUrl) {
+    const sk = SKINS[skinIdx % SKINS.length];
+    const tone = SKIN_TONES[(skinIdx * 3 + 1) % SKIN_TONES.length];
+    const hair = HAIR[(skinIdx * 5 + 2) % HAIR.length];
+    const M = {
+      shirt: new THREE.MeshLambertMaterial({ color: sk.shirt }),
+      shirtF: new THREE.MeshLambertMaterial({ map: shirtFront(sk) }),
+      sleeve: new THREE.MeshLambertMaterial({ color: sk.dark }),
+      skin: new THREE.MeshLambertMaterial({ color: tone }),
+      pants: new THREE.MeshLambertMaterial({ color: 0x343c48 }),
+      boots: new THREE.MeshLambertMaterial({ color: 0x1f2226 }),
+      belt: new THREE.MeshLambertMaterial({ color: 0x2a2520 }),
+      hair: new THREE.MeshLambertMaterial({ color: hair }),
+      face: new THREE.MeshLambertMaterial({ map: faceTex(tone, hair) }),
+      side: new THREE.MeshLambertMaterial({ map: sideTex(tone, hair) }),
+      back: new THREE.MeshLambertMaterial({ map: backTex(hair) }),
+    };
+    this.mats = M;
+
+    const root = new THREE.Group();
+    const hips = new THREE.Group(); hips.position.y = LEG * 2; root.add(hips);
+    // 다리: 엉덩이에서 허벅지, 무릎에서 종아리
+    const leg = (x) => {
+      const thigh = new THREE.Group(); thigh.position.set(x, 0, 0);
+      thigh.add(box(0.2, LEG, 0.22, M.pants, [0, -LEG / 2, 0]));
+      const shin = new THREE.Group(); shin.position.y = -LEG; thigh.add(shin);
+      shin.add(box(0.19, LEG - 0.1, 0.21, M.pants, [0, -(LEG - 0.1) / 2, 0]));
+      shin.add(box(0.22, 0.12, 0.3, M.boots, [0, -LEG + 0.06, -0.03]));
+      hips.add(thigh);
+      return { thigh, shin };
+    };
+    this.legL = leg(-0.115); this.legR = leg(0.115);
+
+    const upper = new THREE.Group(); hips.add(upper);
+    upper.add(box(0.5, 0.08, 0.29, M.belt, [0, 0.03, 0]));
+    // 몸통 (-Z 가 앞)
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.56, 0.28).translate(0, 0.35, 0),
+      [M.shirt, M.shirt, M.shirt, M.shirt, M.shirt, M.shirtF]);
+    torso.castShadow = true;
+    upper.add(torso);
+    // 머리
+    const neck = new THREE.Group(); neck.position.y = 0.63; upper.add(neck);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36).translate(0, 0.18, 0),
+      [M.side, M.side, M.hair, M.skin, M.back, M.face]);
+    head.castShadow = true;
+    neck.add(head);
+    // 조준 묶음: 어깨 높이를 축으로 위아래로 돈다 (팔 + 총)
+    const aim = new THREE.Group(); aim.position.y = 0.55; upper.add(aim);
+    const gunMount = new THREE.Group(); gunMount.position.set(0.1, -0.1, -0.33); aim.add(gunMount);
+    const placeholder = box(0.07, 0.12, 0.7, M.boots, [0, 0, -0.1]);
+    gunMount.add(placeholder);
+    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, 0.03, -0.45); gunMount.add(this.muzzle);
+    if (gunUrl) {
+      loadGun(gunUrl).then((src) => {
+        if (!src || this.disposed) return;
+        const g = src.clone(true);
+        g.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.userData && o.userData.muzzle) this.muzzle.position.fromArray(o.userData.muzzle).multiplyScalar(1.1).y -= 0.03; });
+        g.position.y = -0.03; g.scale.setScalar(1.1);
+        gunMount.remove(placeholder); gunMount.add(g);
+      });
+    }
+    // 팔: 어깨에서 손잡이/앞손잡이까지 이어지도록 방향과 길이를 맞춘다
+    const arm = (from, to) => {
+      const piv = new THREE.Group(); piv.position.fromArray(from); aim.add(piv);
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+      const sleeve = box(0.15, 0.15, len * 0.55, M.sleeve, [0, 0, -len * 0.275]);
+      const hand = box(0.13, 0.13, len * 0.45 + 0.05, M.skin, [0, 0, -len * 0.55 - (len * 0.45) / 2 + 0.02]);
+      piv.add(sleeve, hand);
+      // -Z 로 뻗은 팔을 목표 쪽으로 돌린다
+      const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
+      piv.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+      return piv;
+    };
+    this.armR = arm([0.32, 0.02, 0], [0.12, -0.1, -0.3]);
+    this.armL = arm([-0.32, 0.02, 0], [0.07, -0.06, -0.56]);
+
+    root.traverse((o) => { if (o.isMesh) o.userData.player = this; });
+    this.root = root; this.hips = hips; this.upper = upper; this.neck = neck; this.aim = aim; this.gunMount = gunMount;
+    root.visible = false;
+    this.scene.add(root);
+  }
+
+  get crouching() { return (this.flags & 2) !== 0; }
+  get onGround() { return (this.flags & 1) !== 0; }
+  get sprinting() { return (this.flags & 4) !== 0; }
+  get ads() { return (this.flags & 8) !== 0; }
+  get height() { return BODY.height - (BODY.height - BODY.crouchHeight) * this.crouchT; }
+
+  // 위치 패킷 받음 (recvMs: 내 performance.now())
+  push(s, recvMs) {
+    const sample = recvMs - s.t;
+    if (this.offset === null || sample < this.offset) this.offset = sample;
+    else this.offset += (sample - this.offset) * 0.002; // 시계가 조금씩 어긋나는 것을 따라감
+    const last = this.snaps[this.snaps.length - 1];
+    if (last && s.t <= last.t) return; // 순서가 바뀌어 늦게 온 패킷은 버림
+    this.snaps.push(s);
+    if (this.snaps.length > 40) this.snaps.shift();
+    this.lastRecv = recvMs;
+    if (!this.seen) { this.seen = true; this.root.visible = true; this.sample(s.t); this.apply(1); }
+  }
+
+  // 보낸 쪽 시각 rt 의 상태를 계산
+  sample(rt) {
+    const S = this.snaps;
+    if (!S.length) return;
+    let a = null, b = null;
+    for (let i = S.length - 1; i >= 0; i--) { if (S[i].t <= rt) { a = S[i]; b = S[i + 1] || null; break; } }
+    if (!a) { a = S[0]; b = null; rt = a.t; }
+    if (b) {
+      const k = (rt - a.t) / Math.max(1, b.t - a.t);
+      this.tPos = [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k];
+      this.tYaw = lerpAngle(a.yaw, b.yaw, k);
+      this.tPitch = a.pitch + (b.pitch - a.pitch) * k;
+      this.tVel = [b.vx, b.vy, b.vz];
+      this.flags = k < 0.5 ? a.flags : b.flags;
+    } else {
+      // 다음 패킷이 아직 안 옴: 속도로 조금만 앞으로
+      const ex = Math.min(EXTRAP_MAX, rt - a.t) / 1000;
+      this.tPos = [a.x + a.vx * ex, a.y + Math.max(-2, a.vy * ex), a.z + a.vz * ex];
+      this.tYaw = a.yaw; this.tPitch = a.pitch;
+      this.tVel = [a.vx, a.vy, a.vz];
+      this.flags = a.flags;
+    }
+    // 오래된 스냅숏 정리 (보간에 필요한 것 하나는 남김)
+    while (S.length > 2 && S[1].t < rt - 200) S.shift();
+  }
+
+  apply(k) {
+    if (!this.tPos) return;
+    this.pos.set(this.tPos[0], this.tPos[1], this.tPos[2]);
+    this.vel.set(this.tVel[0], this.tVel[1], this.tVel[2]);
+    this.yaw = this.tYaw; this.pitch = this.tPitch;
+  }
+
+  update(dt, nowMs, ground) {
+    if (!this.seen) return;
+    const rt = nowMs - this.offset - INTERP_DELAY;
+    const prev = this.pos.clone();
+    this.sample(rt);
+    this.apply();
+    // 순간이동(부활 등)이면 걸음 계산을 건너뜀
+    const moved = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z);
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+
+    this.crouchT = damp(this.crouchT, this.crouching ? 1 : 0, 14, dt);
+    this.airT = damp(this.airT, this.onGround ? 0 : 1, 12, dt);
+    this.sprintT = damp(this.sprintT, this.sprinting && hs > 1 ? 1 : 0, 10, dt);
+    this.adsT = damp(this.adsT, this.ads ? 1 : 0, 14, dt);
+    this.walkAmt = damp(this.walkAmt, this.onGround ? Math.min(1, hs / 5.5) : 0, 10, dt);
+    const stride = this.sprinting ? 2.6 : this.crouching ? 1.4 : 2.1;
+    if (moved < 3) {
+      this.walk += (moved / stride) * Math.PI * 2;
+      if (this.onGround && !this.crouching) {
+        this.stepDist += moved;
+        if (this.stepDist > stride / 2) { this.stepDist = 0; this.events.push('step'); }
+      }
+    }
+
+    // 몸 방향
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.yaw;
+
+    // 다리
+    const sw = Math.sin(this.walk);
+    const amp = (0.55 + 0.35 * this.sprintT) * this.walkAmt * (1 - this.crouchT * 0.5);
+    let tl = sw * amp, tr = -sw * amp;
+    let kl = -Math.max(0, -Math.cos(this.walk)) * amp * 1.4 - 0.08, kr = -Math.max(0, Math.cos(this.walk)) * amp * 1.4 - 0.08;
+    // 앉기: 무릎을 굽혀 엉덩이를 낮춤
+    const c = this.crouchT;
+    tl = tl * (1 - c) + (1.25 + tl * 0.3) * c; tr = tr * (1 - c) + (1.05 + tr * 0.3) * c;
+    kl = kl * (1 - c) + (-2.1) * c; kr = kr * (1 - c) + (-1.75) * c;
+    // 공중: 다리를 모음
+    const a = this.airT;
+    tl = tl * (1 - a) + 0.85 * a; tr = tr * (1 - a) + 0.3 * a;
+    kl = kl * (1 - a) + (-1.45) * a; kr = kr * (1 - a) + (-0.85) * a;
+    this.legL.thigh.rotation.x = tl; this.legL.shin.rotation.x = kl;
+    this.legR.thigh.rotation.x = tr; this.legR.shin.rotation.x = kr;
+    // 발이 땅에 닿게 엉덩이 높이를 맞춤 (공중에서는 그대로)
+    const legH = (t, k) => LEG * Math.cos(t) + LEG * Math.cos(t + k);
+    const hipGround = Math.max(legH(tl, kl), legH(tr, kr));
+    const bounce = Math.abs(Math.cos(this.walk)) * 0.03 * this.walkAmt;
+    this.hips.position.y = (hipGround * (1 - a) + LEG * 1.9 * a) - bounce * (1 - c);
+
+    // 상체: 달릴 때 앞으로 기울고, 앉으면 살짝 숙임
+    const lean = 0.06 * this.walkAmt + 0.14 * this.sprintT + 0.28 * c;
+    this.upper.rotation.x = -lean;
+    this.upper.rotation.y = Math.sin(this.walk) * 0.08 * this.walkAmt;
+    // 조준 방향 (상하)
+    const p = Math.max(-1.3, Math.min(1.3, this.pitch));
+    this.aim.rotation.x = (p + lean) * (1 - this.sprintT) + (-0.75 + lean) * this.sprintT;
+    this.aim.rotation.y = -this.upper.rotation.y + 0.55 * this.sprintT;
+    this.aim.rotation.z = -0.3 * this.sprintT;
+    this.aim.position.z = 0.04 * this.adsT;
+    this.neck.rotation.x = (p * 0.7 + lean * 0.8);
+    this.neck.rotation.y = -this.upper.rotation.y;
+
+    // 총구 반동
+    if (this.flashT > 0) { this.flashT -= dt; this.gunMount.position.z = -0.33 + Math.max(0, this.flashT) * 0.6; }
+    else this.gunMount.position.z = -0.33;
+  }
+
+  fired() { this.flashT = 0.05; }
+
+  muzzleWorld(out) {
+    this.root.updateMatrixWorld(true);
+    return this.muzzle.getWorldPosition(out);
+  }
+
+  // 이름표 자리
+  labelPos(out) { return out.set(this.pos.x, this.pos.y + this.height + 0.32, this.pos.z); }
+
+  // 총알 판정 상자 (3단계에서 데미지용으로 사용)
+  boxes() {
+    const H = this.height, y = this.pos.y, x = this.pos.x, z = this.pos.z, r = BODY.radius;
+    return {
+      head: { min: [x - 0.21, y + H - BODY.headSize, z - 0.21], max: [x + 0.21, y + H, z + 0.21] },
+      body: { min: [x - r, y, z - r], max: [x + r, y + H - BODY.headSize, z + r] },
+    };
+  }
+  get alive() { return this.seen; }
+
+  dispose() {
+    this.disposed = true;
+    this.scene.remove(this.root);
+    this.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    for (const m of Object.values(this.mats)) { if (m.map) m.map.dispose(); m.dispose(); }
+  }
+}

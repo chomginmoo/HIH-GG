@@ -119,7 +119,7 @@ export class Hud {
       let el = this.labels.get(it.id);
       if (!el) {
         el = document.createElement('div');
-        el.className = 'tlabel';
+        el.className = 'tlabel' + (it.cls ? ' ' + it.cls : '');
         el.innerHTML = '<span></span><div class="bar"><i></i></div>';
         this.el.labels.appendChild(el);
         this.labels.set(it.id, el);
@@ -133,8 +133,26 @@ export class Hud {
       el.style.top = `${((1 - v.y) / 2) * h}px`;
       el.style.opacity = String(Math.max(0.35, Math.min(1, 1.6 - it.dist / 40)));
       if (el._lastName !== it.name) { el._lastName = it.name; el._name.textContent = it.name; }
-      el._bar.style.width = `${(it.hp / it.max) * 100}%`;
+      if (it.max) el._bar.style.width = `${(it.hp / it.max) * 100}%`;
     }
+  }
+
+  removeLabel(id) {
+    const el = this.labels.get(id);
+    if (el) { el.remove(); this.labels.delete(id); }
+  }
+  hideLabels(prefix) {
+    for (const [id, el] of this.labels) if (String(id).startsWith(prefix)) el.style.display = 'none';
+  }
+
+  // 들어옴·나감 같은 알림을 킬피드 자리에
+  sysMessage(text) {
+    const row = document.createElement('div');
+    row.className = 'kf sys';
+    row.textContent = text;
+    this.el.kf.appendChild(row);
+    while (this.el.kf.children.length > 5) this.el.kf.firstChild.remove();
+    setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
   }
 
   update(dt, camera, w, h) {

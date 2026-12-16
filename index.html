@@ -21,10 +21,11 @@
 
 <!-- 게임 화면 -->
 <div id="hud" class="hidden">
-  <div id="tl"><span id="ping">핑 —</span><span id="fps">FPS —</span></div>
+  <div id="tl"><span id="ping">핑 —</span><span id="fps">FPS —</span><span id="netInfo" class="hidden"></span></div>
   <div id="tc">
     <div id="modeLabel">연습장</div>
     <div id="score"><span id="kills">0</span><small>처치</small></div>
+    <div id="roomInfo" class="hidden"><span id="roomCode">-----</span><small id="roomCount">1명</small></div>
   </div>
   <div id="killfeed"></div>
   <div id="bl">
@@ -54,6 +55,11 @@
     </table>
     <p class="dim">Tab을 떼면 닫힙니다</p>
   </div>
+  <div id="board" class="hidden">
+    <h3>방 <span id="bdCode"></span> <small id="bdCount"></small></h3>
+    <table><thead><tr><th>이름</th><th>핑</th></tr></thead><tbody id="bdRows"></tbody></table>
+    <p class="dim">서로 맞히기·점수는 3단계에서 열립니다 · Tab을 떼면 닫힙니다</p>
+  </div>
 </div>
 
 <!-- 클릭해서 시작 -->
@@ -69,14 +75,14 @@
     </label>
     <button id="btnPractice" class="primary">연습장 입장</button>
     <div class="row2">
-      <button id="btnCreate" disabled title="2단계에서 열립니다">방 만들기<em>2단계</em></button>
-      <button id="btnJoin" disabled title="2단계에서 열립니다">코드로 입장<em>2단계</em></button>
+      <button id="btnCreate">방 만들기</button>
+      <button id="btnJoin">코드로 입장</button>
     </div>
     <div class="row2">
       <button id="btnSettings">설정</button>
       <button id="btnHelp">조작법</button>
     </div>
-    <p class="ver">1단계 · 혼자 뛰어다니며 쏘기</p>
+    <p class="ver">2단계 · 친구 접속</p>
   </div>
 </div>
 
@@ -84,6 +90,10 @@
 <div id="pause" class="screen hidden">
   <div class="panel">
     <h2>일시정지</h2>
+    <div id="pauseRoom" class="hidden">
+      <p class="roomBig"><small>방 코드</small><b id="pauseCode">-----</b></p>
+      <div class="row2"><button id="btnCopyCode">코드 복사</button><button id="btnCopyLink">초대 링크 복사</button></div>
+    </div>
     <button id="btnResume" class="primary">계속하기</button>
     <button id="btnPauseSettings">설정</button>
     <button id="btnPauseHelp">조작법</button>
@@ -121,12 +131,33 @@
       <div><kbd>Shift</kbd><span>달리기 (달리는 동안 사격 불가)</span></div>
       <div><kbd>C</kbd><span>앉기 (누를 때마다 전환)</span></div>
       <div><kbd>R</kbd><span>재장전</span></div>
-      <div><kbd>Tab</kbd><span>기록 보기 (누르고 있기)</span></div>
+      <div><kbd>Tab</kbd><span>기록·참가자 보기 (누르고 있기)</span></div>
       <div><kbd>Esc</kbd><span>메뉴</span></div>
     </div>
-    <p class="dim">연습장의 과녁 5개는 머리를 맞히면 데미지가 2배입니다. 1, 2, 3 무기 교체와 채팅은 이후 단계에서 열립니다.</p>
-    <p class="dim credit">총 모델: Quaternius · Ultimate Gun Pack (CC0) · 그래픽 라이브러리: three.js</p>
+    <p class="dim">연습장의 과녁 5개는 머리를 맞히면 데미지가 2배입니다. 방을 만들면 5자리 코드가 나오고, 친구는 그 코드로 들어옵니다(최대 8명). 1, 2, 3 무기 교체와 채팅은 이후 단계에서 열립니다.</p>
+    <p class="dim credit">총 모델: Quaternius · Ultimate Gun Pack (CC0) · 그래픽 라이브러리: three.js · 접속: Trystero</p>
     <button id="btnHelpClose" class="primary">닫기</button>
+  </div>
+</div>
+
+<!-- 코드로 입장 -->
+<div id="join" class="screen hidden">
+  <div class="panel">
+    <h2>코드로 입장</h2>
+    <p class="dim">친구가 알려준 5자리 방 코드를 넣으세요</p>
+    <input id="joinCode" class="codeInput" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+    <p id="joinErr" class="err"></p>
+    <div class="row2"><button id="btnJoinCancel">취소</button><button id="btnJoinGo" class="primary">입장</button></div>
+  </div>
+</div>
+
+<!-- 연결 중 -->
+<div id="connecting" class="screen hidden">
+  <div class="panel">
+    <div class="loader"><b></b><b></b><b></b></div>
+    <h2 id="connTitle">방을 찾는 중…</h2>
+    <p id="connMsg" class="dim"></p>
+    <button id="btnConnCancel">취소</button>
   </div>
 </div>
 
