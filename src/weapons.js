@@ -10,7 +10,7 @@ export const FALLOFF = {
 };
 
 // 종류별 기본 반동·퍼짐. 돌격소총은 반동이 거의 없게 (4단계에서 다른 돌격소총 9종도 이것을 쓴다)
-export const RIFLE_SPREAD = { hip: 0.9, ads: 0.12, move: 0.6, air: 4.0, crouchMul: 0.7, bloom: 0.12, bloomMax: 0.96, bloomDecay: 7 };
+export const RIFLE_SPREAD = { hip: 0.9, ads: 0.12, move: 0.6, air: 0.8, crouchMul: 0.7, bloom: 0.12, bloomMax: 0.96, bloomDecay: 7 };
 export const RIFLE_RECOIL = { up: 0.24, upVar: 0.06, side: 0.11, recover: 11, adsMul: 0.75, crouchMul: 0.85, kick: 1 };
 
 export const WEAPONS = {

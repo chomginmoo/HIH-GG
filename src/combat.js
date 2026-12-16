@@ -36,7 +36,7 @@ export class Gun {
     const s = this.def.spread;
     let v = s.hip + (s.ads - s.hip) * st.ads;
     v += s.move * Math.min(1.4, st.hSpeed / MOVE.walkSpeed) * (1 - st.ads * 0.85);
-    if (!st.onGround) v += s.air;
+    if (!st.onGround) v += s.air * (1 - st.ads * 0.7);
     if (st.crouch) v *= s.crouchMul;
     v += this.bloom * (1 - st.ads * 0.5);
     return v;
