@@ -1,0 +1,143 @@
+// 1인칭 총 화면 (팔 없이 총만, 화면 오른쪽 아래). 벽에 파묻히지 않게 따로 그린다.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { muzzleFlashTexture } from './textures.js';
+
+const HIP = { x: 0.15, y: -0.155, z: -0.36, rx: 0.0, ry: 0.06, rz: 0 };
+const ADS = { x: 0, y: -0.097, z: -0.31, rx: 0.02, ry: 0, rz: 0 };
+const SPRINT = { x: 0.1, y: -0.2, z: -0.33, rx: -0.3, ry: 0.75, rz: 0.3 };
+const SCALE = 0.6;
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export class ViewModel {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.01, 10);
+    this.hemi = new THREE.HemisphereLight(0xe8f2ff, 0x6b5d4f, 1.6);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.9);
+    this.sun.position.set(-0.5, 1, 0.6);
+    this.scene.add(this.hemi, this.sun);
+    this.root = new THREE.Group();   // 자세
+    this.kick = new THREE.Group();   // 반동
+    this.root.add(this.kick);
+    this.scene.add(this.root);
+    this.model = null;
+    this.muzzle = new THREE.Object3D();
+    this.kick.add(this.muzzle);
+
+    const fm = new THREE.SpriteMaterial({ map: muzzleFlashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    this.flash = new THREE.Sprite(fm);
+    this.flash.visible = false;
+    this.flashLife = 0;
+    this.muzzle.add(this.flash);
+
+    this.bobPhase = 0; this.bobAmt = 0;
+    this.sway = { x: 0, y: 0, vx: 0, vy: 0 };
+    this.kz = 0; this.kr = 0; this.kroll = 0;
+    this.sprintT = 0;
+    this.equipT = 0;
+    this.light = 1;
+  }
+
+  async load(url) {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    const model = gltf.scene;
+    let muzzle = [0, 0, -0.44];
+    model.traverse((o) => {
+      if (o.userData && o.userData.muzzle) muzzle = o.userData.muzzle;
+      if (o.isMesh) {
+        const c = o.material.color.clone().multiplyScalar(2.4);
+        o.material = new THREE.MeshLambertMaterial({ color: c });
+      }
+    });
+    if (this.model) this.kick.remove(this.model);
+    model.scale.setScalar(SCALE);
+    this.model = model;
+    this.kick.add(model);
+    this.muzzle.position.set(muzzle[0] * SCALE, muzzle[1] * SCALE, muzzle[2] * SCALE - 0.015);
+    this.equipT = 0;
+  }
+
+  resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
+
+  fire() {
+    this.kz += 0.032; this.kr += 0.045; this.kroll += (Math.random() - 0.5) * 0.05;
+    this.flash.visible = true;
+    this.flashLife = 0.04;
+    this.flash.material.rotation = Math.random() * Math.PI * 2;
+    const s = 0.08 + Math.random() * 0.05;
+    this.flash.scale.set(s, s, s);
+  }
+
+  // 총구가 화면 어디에 있는지 (-1~1)
+  muzzleNDC(out) {
+    this.root.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    this.muzzle.getWorldPosition(p);
+    p.project(this.camera);
+    return out.set(p.x, p.y);
+  }
+
+  // st: {ads 0~1, sprint, speed(0~1), onGround, crouch, reload(-1 또는 0~1), dx, dy, landDip, dt}
+  update(st) {
+    const dt = st.dt;
+    this.equipT = Math.min(1, this.equipT + dt / 0.35);
+    this.sprintT += ((st.sprint ? 1 : 0) - this.sprintT) * (1 - Math.exp(-10 * dt));
+    const a = st.ads, s = this.sprintT * (1 - a);
+
+    // 걸을 때 흔들림
+    const moveAmt = st.onGround ? st.speed : 0;
+    this.bobAmt += (moveAmt - this.bobAmt) * (1 - Math.exp(-8 * dt));
+    this.bobPhase += dt * (6.5 + this.sprintT * 3.5) * Math.max(0.2, moveAmt);
+    const bobK = this.bobAmt * (1 - a * 0.85) * (1 + this.sprintT * 1.2);
+    const bx = Math.sin(this.bobPhase) * 0.011 * bobK;
+    const by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobK;
+    const idle = Math.sin(performance.now() / 900) * 0.002 * (1 - a);
+
+    // 마우스를 따라 살짝 늦게 움직임
+    const sw = this.sway;
+    const k = 1 - a * 0.7;
+    sw.vx += (-st.dx * 0.00028 * k - sw.x) * 60 * dt - sw.vx * 12 * dt;
+    sw.vy += (st.dy * 0.00028 * k - sw.y) * 60 * dt - sw.vy * 12 * dt;
+    sw.x += sw.vx * dt * 6; sw.y += sw.vy * dt * 6;
+    sw.x = Math.max(-0.03, Math.min(0.03, sw.x)); sw.y = Math.max(-0.03, Math.min(0.03, sw.y));
+
+    // 반동 되돌아오기
+    const kd = Math.exp(-16 * dt);
+    this.kz *= kd; this.kr *= Math.exp(-13 * dt); this.kroll *= kd;
+
+    // 재장전 동작
+    let rz = 0, rx = 0, ry = 0, ry2 = 0;
+    if (st.reload >= 0) {
+      const p = st.reload;
+      const down = smooth(0, 0.14, p) * (1 - smooth(0.8, 1, p));
+      rz = down * 0.42; rx = down * -0.12; ry2 = down * -0.025;
+      ry += Math.exp(-(((p - 0.56) / 0.035) ** 2)) * 0.018; // 탄창 끼우는 순간 툭
+      ry -= Math.exp(-(((p - 0.25) / 0.04) ** 2)) * 0.01;
+    }
+
+    const crouchK = st.crouch ? 1 : 0;
+    const P = {};
+    for (const key of ['x', 'y', 'z', 'rx', 'ry', 'rz']) {
+      let v = lerp(HIP[key], ADS[key], a);
+      v = lerp(v, SPRINT[key], s);
+      P[key] = v;
+    }
+    const eq = 1 - smooth(0, 1, this.equipT);
+    this.root.position.set(
+      P.x + bx + sw.x - crouchK * 0.01 * (1 - a),
+      P.y + by + sw.y + idle + ry2 + ry - eq * 0.25 - st.landDip * 0.4,
+      P.z,
+    );
+    this.root.rotation.set(P.rx + rx - eq * 0.6 + sw.y * 0.8, P.ry + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
+    this.kick.position.set(0, this.kr * 0.12, this.kz * (1 - a * 0.4));
+    this.kick.rotation.set(this.kr * (1 - a * 0.6), 0, this.kroll);
+
+    if (this.flashLife > 0) { this.flashLife -= dt; if (this.flashLife <= 0) this.flash.visible = false; }
+    // 실내에서는 총도 조금 어둡게
+    this.hemi.intensity = 1.6 * this.light;
+    this.sun.intensity = 1.9 * this.light;
+  }
+}

@@ -1,0 +1,128 @@
+// 효과음 합성 (Web Audio, 소리 파일 없음)
+let ctx = null, master = null, noiseBuf = null, verb = null;
+let volume = 0.7;
+
+export function initAudio() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = volume;
+  // 마지막에 가볍게 눌러 찢어지는 소리 방지
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.ratio.value = 6;
+  master.connect(comp).connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // 골목 울림 (짧은 반향)
+  verb = ctx.createGain(); verb.gain.value = 0.22;
+  const dl = ctx.createDelay(); dl.delayTime.value = 0.09;
+  const fb = ctx.createGain(); fb.gain.value = 0.35;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+  verb.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master);
+}
+
+export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
+export function audioTime() { return ctx ? ctx.currentTime : 0; }
+
+function noise(t, dur, { type = 'bandpass', freq = 1000, q = 1, gain = 1, attack = 0.002, decay = dur, out = master, rate = 1, sweep = 0 } = {}) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf; src.playbackRate.value = rate;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  if (sweep) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  src.connect(f).connect(g).connect(out);
+  src.start(t, Math.random() * 0.8); src.stop(t + dur + 0.05);
+  return g;
+}
+
+function tone(t, dur, { freq = 440, to = null, type = 'sine', gain = 0.3, attack = 0.003, out = master } = {}) {
+  const o = ctx.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(out);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+
+const SND = {
+  // 소총 발사: 날카로운 잡음 + 낮은 쿵 + 울림
+  rifle() {
+    const t = ctx.currentTime, p = 0.94 + Math.random() * 0.12;
+    noise(t, 0.09, { type: 'highpass', freq: 1800 * p, gain: 0.55, decay: 0.07 });
+    const g = noise(t, 0.22, { type: 'lowpass', freq: 2600 * p, q: 0.7, gain: 0.9, decay: 0.2, sweep: 0.25 });
+    g.connect(verb);
+    tone(t, 0.14, { freq: 150 * p, to: 48, type: 'triangle', gain: 0.9 });
+    tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
+  },
+  emptyClick() {
+    const t = ctx.currentTime;
+    noise(t, 0.03, { type: 'bandpass', freq: 3500, q: 4, gain: 0.35, decay: 0.025 });
+    tone(t, 0.02, { freq: 1800, type: 'square', gain: 0.04 });
+  },
+  magOut() {
+    const t = ctx.currentTime;
+    noise(t, 0.05, { type: 'bandpass', freq: 2400, q: 3, gain: 0.45, decay: 0.04 });
+    tone(t + 0.01, 0.08, { freq: 820, to: 600, type: 'square', gain: 0.05 });
+    noise(t + 0.06, 0.06, { type: 'bandpass', freq: 1200, q: 2, gain: 0.2, decay: 0.05 });
+  },
+  magIn() {
+    const t = ctx.currentTime;
+    noise(t, 0.04, { type: 'bandpass', freq: 1600, q: 2, gain: 0.35, decay: 0.03 });
+    noise(t + 0.07, 0.05, { type: 'bandpass', freq: 3200, q: 4, gain: 0.55, decay: 0.04 });
+    tone(t + 0.07, 0.07, { freq: 1100, to: 900, type: 'square', gain: 0.06 });
+  },
+  bolt() {
+    const t = ctx.currentTime;
+    noise(t, 0.05, { type: 'bandpass', freq: 2000, q: 3, gain: 0.4, decay: 0.04 });
+    noise(t + 0.12, 0.06, { type: 'bandpass', freq: 2800, q: 3, gain: 0.5, decay: 0.05 });
+    tone(t + 0.12, 0.06, { freq: 700, type: 'square', gain: 0.05 });
+  },
+  // 명중 "띠"
+  hit() { const t = ctx.currentTime; tone(t, 0.07, { freq: 1750, type: 'sine', gain: 0.22 }); tone(t, 0.05, { freq: 3500, type: 'sine', gain: 0.05 }); },
+  // 머리 명중 "팅"
+  headshot() {
+    const t = ctx.currentTime;
+    tone(t, 0.16, { freq: 2600, type: 'sine', gain: 0.25 });
+    tone(t, 0.12, { freq: 3900, type: 'sine', gain: 0.1 });
+    tone(t, 0.05, { freq: 5200, type: 'triangle', gain: 0.05 });
+  },
+  // 처치 "띠링"
+  kill() {
+    const t = ctx.currentTime;
+    tone(t, 0.1, { freq: 1320, type: 'triangle', gain: 0.25 });
+    tone(t + 0.09, 0.22, { freq: 1980, type: 'triangle', gain: 0.25 });
+  },
+  hurt() { const t = ctx.currentTime; tone(t, 0.12, { freq: 180, to: 90, type: 'sine', gain: 0.5 }); noise(t, 0.08, { type: 'lowpass', freq: 600, gain: 0.3 }); },
+  jump() { const t = ctx.currentTime; noise(t, 0.06, { type: 'lowpass', freq: 700, gain: 0.12, decay: 0.05 }); },
+  countdown() { const t = ctx.currentTime; tone(t, 0.15, { freq: 880, type: 'square', gain: 0.08 }); },
+};
+
+const STEP = {
+  concrete: (t, g) => { noise(t, 0.07, { type: 'bandpass', freq: 1400, q: 1.2, gain: 0.25 * g, decay: 0.06 }); tone(t, 0.04, { freq: 120, to: 70, gain: 0.12 * g }); },
+  metal: (t, g) => { noise(t, 0.09, { type: 'bandpass', freq: 2600, q: 5, gain: 0.25 * g, decay: 0.08 }); tone(t, 0.12, { freq: 520, type: 'triangle', gain: 0.05 * g }); tone(t, 0.06, { freq: 140, to: 80, gain: 0.12 * g }); },
+  grass: (t, g) => { noise(t, 0.1, { type: 'lowpass', freq: 900, q: 0.6, gain: 0.25 * g, attack: 0.01, decay: 0.09 }); },
+  wood: (t, g) => { noise(t, 0.07, { type: 'bandpass', freq: 650, q: 1.5, gain: 0.3 * g, decay: 0.06 }); tone(t, 0.07, { freq: 190, to: 110, type: 'triangle', gain: 0.15 * g }); },
+};
+
+const IMPACT = {
+  concrete: (t) => noise(t, 0.05, { type: 'bandpass', freq: 2200, q: 1.5, gain: 0.12, decay: 0.04 }),
+  metal: (t) => { noise(t, 0.04, { type: 'bandpass', freq: 4200, q: 6, gain: 0.12 }); tone(t, 0.12, { freq: 2400 + Math.random() * 800, type: 'triangle', gain: 0.03 }); },
+  grass: (t) => noise(t, 0.05, { type: 'lowpass', freq: 700, gain: 0.08 }),
+  wood: (t) => noise(t, 0.05, { type: 'bandpass', freq: 900, q: 2, gain: 0.14 }),
+};
+
+export function play(name) { if (ctx && SND[name]) SND[name](); }
+export function playStep(surface, loud = 1) { if (ctx) (STEP[surface] || STEP.concrete)(ctx.currentTime, loud); }
+export function playImpact(surface, dist) {
+  if (!ctx || dist > 40) return;
+  (IMPACT[surface] || IMPACT.concrete)(ctx.currentTime + dist / 340);
+}

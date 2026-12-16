@@ -1,0 +1,155 @@
+// 화면 표시: 조준점, 체력, 탄약, 킬피드, 명중 표시, 데미지 숫자, 과녁 이름표
+import * as THREE from 'three';
+import { CROSSHAIR_COLORS } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class Hud {
+  constructor() {
+    this.el = {
+      hud: $('hud'), fps: $('fps'), ping: $('ping'), ammo: $('ammo'), reserve: $('reserve'),
+      reloadBar: document.querySelector('.reloadBar'), reloadFill: $('reloadFill'),
+      hpNum: $('hpNum'), hpFill: $('hpFill'), cross: $('crosshair'), hit: $('hitmarker'),
+      kf: $('killfeed'), labels: $('labels'), dmg: $('dmgLayer'), toast: $('toast'), hint: $('hint'),
+      kills: $('kills'), stats: $('stats'), weaponName: $('weaponName'), className: $('className'),
+    };
+    this.hitT = 0; this.hitDur = 0.25;
+    this.nums = [];
+    this.labels = new Map();
+    this._v = new THREE.Vector3();
+    this.last = {};
+  }
+
+  show(on) { this.el.hud.classList.toggle('hidden', !on); }
+
+  set(key, el, val) { if (this.last[key] !== val) { this.last[key] = val; el.textContent = val; } }
+
+  setFps(n) { this.set('fps', this.el.fps, `FPS ${n}`); }
+  setPing(t) { this.set('ping', this.el.ping, t); }
+  setWeapon(name, cls) { this.el.weaponName.textContent = name; this.el.className.textContent = cls; }
+  setAmmo(a, mag) {
+    this.set('ammo', this.el.ammo, String(a));
+    const low = a <= Math.ceil(mag * 0.2);
+    if (this.last.low !== low) { this.last.low = low; this.el.ammo.classList.toggle('low', low); }
+  }
+  setReload(p) {
+    const on = p >= 0;
+    if (this.last.rOn !== on) { this.last.rOn = on; this.el.reloadBar.classList.toggle('on', on); }
+    if (on) this.el.reloadFill.style.width = `${(p * 100).toFixed(1)}%`;
+  }
+  setHp(hp, max) {
+    this.set('hp', this.el.hpNum, String(Math.ceil(hp)));
+    this.el.hpFill.style.width = `${(hp / max) * 100}%`;
+  }
+  setKills(n) { this.set('kills', this.el.kills, String(n)); }
+  setHint(t) { this.set('hint', this.el.hint, t); }
+
+  crosshair(gap, color, sprint, ads) {
+    const g = Math.round(gap);
+    if (this.last.gap !== g) { this.last.gap = g; this.el.cross.style.setProperty('--gap', `${g}px`); }
+    const c = CROSSHAIR_COLORS[color] || '#fff';
+    if (this.last.cc !== c) { this.last.cc = c; this.el.cross.style.setProperty('--c', c); }
+    const len = ads ? '5px' : '7px';
+    if (this.last.len !== len) { this.last.len = len; this.el.cross.style.setProperty('--len', len); }
+    if (this.last.sp !== sprint) { this.last.sp = sprint; this.el.cross.classList.toggle('sprint', sprint); }
+  }
+
+  // kind: body | head | kill
+  hitmarker(kind) {
+    const h = this.el.hit;
+    h.style.setProperty('--c', kind === 'body' ? '#ffffff' : '#ff3b30');
+    h.style.setProperty('--s', kind === 'kill' ? '1.6' : '1');
+    this.hitDur = kind === 'kill' ? 0.45 : 0.22;
+    this.hitT = this.hitDur;
+  }
+
+  damageNumber(pos, dmg, head) {
+    const d = document.createElement('div');
+    d.className = 'dmg' + (head ? ' head' : '');
+    d.textContent = dmg;
+    this.el.dmg.appendChild(d);
+    this.nums.push({ el: d, pos: new THREE.Vector3(pos[0], pos[1], pos[2]), t: 0, dx: (Math.random() - 0.5) * 30 });
+    if (this.nums.length > 24) { const n = this.nums.shift(); n.el.remove(); }
+  }
+
+  killfeed(killer, gun, victim, head, me) {
+    const row = document.createElement('div');
+    row.className = 'kf' + (me ? ' me' : '');
+    const a = document.createElement('span'); a.textContent = killer;
+    const g = document.createElement('span'); g.className = 'gun'; g.textContent = gun;
+    const v = document.createElement('span'); v.textContent = victim;
+    row.append(a, g);
+    if (head) { const hs = document.createElement('span'); hs.className = 'hs'; hs.title = '머리'; row.append(hs); }
+    row.append(v);
+    this.el.kf.appendChild(row);
+    while (this.el.kf.children.length > 5) this.el.kf.firstChild.remove();
+    setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
+  }
+
+  killStreak(text) {
+    const row = document.createElement('div');
+    row.className = 'kf me';
+    row.textContent = text;
+    this.el.kf.appendChild(row);
+    while (this.el.kf.children.length > 5) this.el.kf.firstChild.remove();
+    setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
+  }
+
+  toast(msg, ms = 2500) {
+    const t = this.el.toast;
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(this._tt);
+    this._tt = setTimeout(() => t.classList.remove('on'), ms);
+  }
+
+  showStats(on, s) {
+    this.el.stats.classList.toggle('hidden', !on);
+    if (!on) return;
+    $('stShots').textContent = s.shots;
+    $('stHits').textContent = s.hits;
+    $('stAcc').textContent = s.shots ? `${Math.round((s.hits / s.shots) * 100)}%` : '0%';
+    $('stHead').textContent = s.heads;
+    $('stKills').textContent = s.kills;
+    $('stTtk').textContent = s.bestTtk ? `${s.bestTtk.toFixed(2)}초` : '—';
+  }
+
+  // 과녁 이름표: list = [{id, name, pos(Vector3 머리 위), hp, max, visible}]
+  updateLabels(list, camera, w, h) {
+    for (const it of list) {
+      let el = this.labels.get(it.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'tlabel';
+        el.innerHTML = '<span></span><div class="bar"><i></i></div>';
+        this.el.labels.appendChild(el);
+        this.labels.set(it.id, el);
+        el._name = el.querySelector('span'); el._bar = el.querySelector('i');
+      }
+      const v = this._v.copy(it.pos).project(camera);
+      const vis = it.visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      el.style.display = vis ? '' : 'none';
+      if (!vis) continue;
+      el.style.left = `${((v.x + 1) / 2) * w}px`;
+      el.style.top = `${((1 - v.y) / 2) * h}px`;
+      el.style.opacity = String(Math.max(0.35, Math.min(1, 1.6 - it.dist / 40)));
+      if (el._lastName !== it.name) { el._lastName = it.name; el._name.textContent = it.name; }
+      el._bar.style.width = `${(it.hp / it.max) * 100}%`;
+    }
+  }
+
+  update(dt, camera, w, h) {
+    if (this.hitT > 0) {
+      this.hitT -= dt;
+      this.el.hit.style.opacity = String(Math.max(0, this.hitT / this.hitDur));
+    }
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i];
+      n.t += dt;
+      const v = this._v.copy(n.pos).project(camera);
+      if (n.t > 0.8 || v.z > 1) { n.el.remove(); this.nums.splice(i, 1); continue; }
+      const x = ((v.x + 1) / 2) * w + n.dx * n.t * 2, y = ((1 - v.y) / 2) * h - n.t * 70;
+      n.el.style.left = `${x}px`; n.el.style.top = `${y}px`;
+      n.el.style.opacity = String(Math.min(1, (0.8 - n.t) / 0.3));
+    }
+  }
+}

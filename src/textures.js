@@ -1,0 +1,206 @@
+// 코드로 그리는 16×16 픽셀 텍스처 (이미지 파일 없음)
+import * as THREE from 'three';
+
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function canvas(size = 16) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return [c, c.getContext('2d')];
+}
+
+const hex = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
+function px(g, x, y, col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+function noiseFill(g, size, base, amt, r) {
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const n = (r() - 0.5) * amt;
+    px(g, x, y, hex(base[0] + n, base[1] + n, base[2] + n));
+  }
+}
+
+const painters = {
+  brick(g, r) {
+    // 빨간 벽돌: 4px 높이 줄, 엇갈림
+    g.fillStyle = hex(176, 164, 150); g.fillRect(0, 0, 16, 16);
+    for (let row = 0; row < 4; row++) {
+      const off = row % 2 ? 4 : 0;
+      for (let b = -1; b < 2; b++) {
+        const x0 = b * 8 + off;
+        const shade = 0.85 + r() * 0.3;
+        for (let y = row * 4; y < row * 4 + 3; y++) for (let x = x0; x < x0 + 7; x++) {
+          if (x < 0 || x > 15) continue;
+          const n = (r() - 0.5) * 18;
+          px(g, x, y, hex(150 * shade + n, 70 * shade + n * 0.6, 52 * shade + n * 0.5));
+        }
+      }
+    }
+  },
+  block(g, r) {
+    // 회색 콘크리트 블록 벽
+    g.fillStyle = hex(120, 122, 126); g.fillRect(0, 0, 16, 16);
+    for (let row = 0; row < 2; row++) {
+      const off = row % 2 ? 4 : 0;
+      for (let b = -1; b < 2; b++) {
+        const x0 = b * 8 + off, sh = 0.9 + r() * 0.2;
+        for (let y = row * 8; y < row * 8 + 7; y++) for (let x = x0; x < x0 + 7; x++) {
+          if (x < 0 || x > 15) continue;
+          const n = (r() - 0.5) * 16;
+          px(g, x, y, hex(165 * sh + n, 166 * sh + n, 168 * sh + n));
+        }
+      }
+    }
+  },
+  plaster(g, r) {
+    noiseFill(g, 16, [214, 200, 172], 16, r);
+    for (let i = 0; i < 6; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, hex(190, 176, 150));
+    g.fillStyle = hex(186, 170, 142); g.fillRect(0, 15, 16, 1);
+  },
+  concrete(g, r) {
+    noiseFill(g, 16, [158, 158, 154], 14, r);
+    for (let i = 0; i < 5; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, hex(134, 134, 130));
+  },
+  tiles(g, r) {
+    // 광장 바닥: 큰 타일 2장
+    noiseFill(g, 16, [172, 168, 160], 12, r);
+    g.fillStyle = hex(128, 124, 118);
+    g.fillRect(0, 0, 16, 1); g.fillRect(0, 8, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(8, 0, 1, 16);
+  },
+  asphalt(g, r) {
+    noiseFill(g, 16, [70, 72, 76], 14, r);
+    for (let i = 0; i < 10; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, hex(96, 97, 100));
+  },
+  grass(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = r();
+      const c = n > 0.9 ? [118, 170, 72] : n < 0.15 ? [70, 118, 48] : [92, 146, 60];
+      const j = (r() - 0.5) * 10;
+      px(g, x, y, hex(c[0] + j, c[1] + j, c[2] + j));
+    }
+  },
+  crate(g, r) {
+    // 나무 상자: 테두리 + 가로 판자 + 대각 보강
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const plank = (y >> 2) % 2;
+      const n = (r() - 0.5) * 14;
+      const b = plank ? [176, 128, 74] : [190, 140, 82];
+      px(g, x, y, hex(b[0] + n, b[1] + n, b[2] + n));
+    }
+    g.fillStyle = hex(120, 82, 44);
+    for (let i = 2; i < 14; i++) { g.fillRect(i, i, 1, 1); g.fillRect(i + 1, i, 1, 1); }
+    g.fillStyle = hex(108, 72, 38);
+    g.fillRect(0, 0, 16, 2); g.fillRect(0, 14, 16, 2); g.fillRect(0, 0, 2, 16); g.fillRect(14, 0, 2, 16);
+    g.fillStyle = hex(80, 80, 84);
+    [[1, 1], [14, 1], [1, 14], [14, 14]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+  },
+  metal(g, r) {
+    // 컨테이너 골판: 세로 골 (흰색 계열, 재질 색으로 물들임)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const ridge = [1.08, 0.7, 0.86, 1.0][x % 4];
+      const n = (r() - 0.5) * 10;
+      const v = 210 * ridge + n;
+      px(g, x, y, hex(v, v, v));
+    }
+    for (let i = 0; i < 5; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; px(g, x, y, hex(150, 110, 90)); px(g, x, y + 1, hex(165, 125, 100)); }
+  },
+  steel(g, r) {
+    // 철판 바닥·벽: 체크판 무늬
+    noiseFill(g, 16, [128, 132, 138], 10, r);
+    g.fillStyle = hex(160, 164, 170);
+    for (let y = 1; y < 16; y += 4) for (let x = (y >> 2) % 2 ? 3 : 1; x < 16; x += 4) { g.fillRect(x, y, 2, 1); }
+    g.fillStyle = hex(96, 100, 106); g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
+  },
+  roof(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 10;
+      const v = (x % 4 === 0 ? 70 : 92) + n;
+      px(g, x, y, hex(v, v + 2, v + 6));
+    }
+  },
+  wood(g, r) {
+    // 나무 판자 (선반·팔레트)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 16;
+      const seam = y % 4 === 3;
+      px(g, x, y, seam ? hex(110, 78, 46) : hex(168 + n, 124 + n, 76 + n));
+    }
+  },
+  barrel(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const band = y === 3 || y === 12;
+      const n = (r() - 0.5) * 12;
+      px(g, x, y, band ? hex(70, 70, 74) : hex(200 + n, 200 + n, 200 + n));
+    }
+  },
+  window(g) {
+    g.fillStyle = hex(40, 52, 66); g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(92, 120, 146);
+    g.fillRect(1, 1, 6, 6); g.fillRect(9, 1, 6, 6); g.fillRect(1, 9, 6, 6); g.fillRect(9, 9, 6, 6);
+    g.fillStyle = hex(150, 180, 205); g.fillRect(2, 2, 2, 1); g.fillRect(10, 2, 2, 1);
+  },
+  door(g, r) {
+    noiseFill(g, 16, [96, 70, 50], 10, r);
+    g.fillStyle = hex(70, 50, 34); g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+    g.fillStyle = hex(200, 180, 90); g.fillRect(12, 8, 2, 1);
+  },
+};
+
+const cache = new Map();
+export function getTexture(name, anisotropy = 4) {
+  if (cache.has(name)) return cache.get(name);
+  const [c, g] = canvas(16);
+  painters[name](g, rng(name.length * 977 + name.charCodeAt(0) * 131));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = anisotropy;
+  cache.set(name, t);
+  return t;
+}
+
+// 총알 자국
+export function bulletHoleTexture() {
+  const [c, g] = canvas(16);
+  g.clearRect(0, 0, 16, 16);
+  g.fillStyle = 'rgba(40,36,32,0.55)'; g.fillRect(4, 4, 8, 8);
+  g.fillStyle = 'rgba(20,18,16,0.95)'; g.fillRect(6, 6, 4, 4);
+  g.fillStyle = 'rgba(30,28,24,0.6)'; g.fillRect(5, 7, 1, 2); g.fillRect(10, 7, 1, 2); g.fillRect(7, 5, 2, 1); g.fillRect(7, 10, 2, 1);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  return t;
+}
+
+// 총구 불꽃 (별 모양)
+export function muzzleFlashTexture() {
+  const [c, g] = canvas(64);
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 30);
+  grd.addColorStop(0, 'rgba(255,255,230,1)');
+  grd.addColorStop(0.25, 'rgba(255,220,120,0.95)');
+  grd.addColorStop(0.6, 'rgba(255,140,40,0.35)');
+  grd.addColorStop(1, 'rgba(255,100,20,0)');
+  g.fillStyle = grd;
+  g.beginPath();
+  const spikes = 7;
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (i / (spikes * 2)) * Math.PI * 2;
+    const rr = i % 2 ? 9 : 31;
+    g.lineTo(32 + Math.cos(a) * rr, 32 + Math.sin(a) * rr);
+  }
+  g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
