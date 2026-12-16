@@ -35,7 +35,8 @@ export class Gun {
   spread(st) {
     const s = this.def.spread;
     let v = s.hip + (s.ads - s.hip) * st.ads;
-    v += s.move * Math.min(1.4, st.hSpeed / MOVE.walkSpeed) * (1 - st.ads * 0.85);
+    // 공중에서는 이동 속도 때문에 퍼지는 몫을 30%만 (점프 중에도 조준점이 작게 유지됨)
+    v += s.move * Math.min(1.4, st.hSpeed / MOVE.walkSpeed) * (1 - st.ads * 0.85) * (st.onGround ? 1 : 0.3);
     if (!st.onGround) v += s.air * (1 - st.ads * 0.7);
     if (st.crouch) v *= s.crouchMul;
     v += this.bloom * (1 - st.ads * 0.5);
