@@ -5,9 +5,14 @@ export const MOVE = {
   crouchMul: 0.5,
   adsMul: 0.7,
   jumpHeight: 1.2,       // m
-  gravity: 20,           // m/s²
-  groundAccel: 14,       // 클수록 즉시 반응
-  airAccel: 2.2,
+  gravity: 20,           // m/s² (올라갈 때)
+  fallGravityMul: 1.3,   // 내려올 때 중력 배율 → 덜 둥둥 뜨고 착지가 빠름 (점프 높이 1.2m는 그대로)
+  maxFall: 35,           // 최대 낙하 속도
+  groundAccel: 12,       // 땅 가속 (클수록 빨리 최고 속도) → 약 0.13초
+  friction: 7,           // 땅 마찰 (클수록 빨리 멈춤) → 걷다 멈추는 데 약 0.2초
+  stopSpeed: 3,          // 이 속도 이하에서는 일정하게 감속해 미끄러지지 않고 딱 멈춤
+  airAccel: 10,          // 공중 방향 조절 (m/s²). 공중에서는 뛰기 전 속도보다 빨라지지 않음
+  hardLanding: 11,       // 이 속도 이상으로 떨어지면 잠깐 느려짐
   stepHeight: 0.55,      // 계단·턱 자동으로 올라가는 높이 (상자 1m는 점프 필요)
 };
 

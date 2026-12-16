@@ -233,6 +233,7 @@ let adsT = 0;
 let sprintRecover = 0;
 let wasSprinting = false;
 let shake = 0;
+const camFx = { bob: 0, roll: 0, sprintFov: 0 };
 let fpsFrames = 0, fpsTime = 0, fpsShown = 0;
 const fpsSamples = [];
 let playStart = 0;
@@ -337,14 +338,23 @@ function playFrame(dt, now) {
   const px = player.prev[0] + (player.pos[0] - player.prev[0]) * al;
   const py = player.prev[1] + (player.pos[1] - player.prev[1]) * al;
   const pz = player.prev[2] + (player.pos[2] - player.prev[2]) * al;
-  camera.position.set(px, py + player.eye + player.stepOffset - player.landDip, pz);
+  // 걸음에 맞춘 머리 흔들림, 옆걸음 기울기, 달릴 때 시야 넓어짐
+  const kf = 1 - Math.exp(-10 * dt);
+  const bobTarget = player.onGround ? Math.min(1, (player.hSpeed || 0) / 5) * (1 - adsT * 0.8) : 0;
+  camFx.bob += (bobTarget - camFx.bob) * kf;
+  const amp = player.sprinting ? 0.034 : player.crouching ? 0.012 : 0.02;
+  const bobY = -Math.sin(player.stepPhase * Math.PI) * amp * camFx.bob;
+  const sideV = player.vel[0] * Math.cos(player.yaw) - player.vel[2] * Math.sin(player.yaw);
+  camFx.roll += (-sideV / 5.5 * 0.9 * DEG * (1 - adsT * 0.7) - camFx.roll) * kf;
+  camFx.sprintFov += ((player.sprinting ? 1 : 0) - camFx.sprintFov) * (1 - Math.exp(-6 * dt));
+  camera.position.set(px, py + player.eye + player.stepOffset - player.landDip + bobY, pz);
   shake *= Math.exp(-20 * dt);
   camera.rotation.set(
     player.pitch + gun.recoilP * DEG + (Math.random() - 0.5) * shake,
     player.yaw + gun.recoilY * DEG + (Math.random() - 0.5) * shake,
-    0,
+    camFx.roll,
   );
-  const zoom = 1 + (gunDef.adsZoom - 1) * adsT;
+  const zoom = (1 + (gunDef.adsZoom - 1) * adsT) / (1 + 0.06 * camFx.sprintFov);
   const fv = vfov(settings.fov, camera.aspect, zoom);
   if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
