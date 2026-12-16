@@ -296,7 +296,7 @@ function playFrame(dt, now) {
 
   // 마우스 시점 (프레임마다 바로 반영)
   if (active && !BF.bot) {
-    const k = 0.0022 * settings.sens * (adsT > 0.5 ? settings.adsSens : 1);
+    const k = 0.0018 * settings.sens * (adsT > 0.5 ? settings.adsSens : 1);
     player.yaw -= mouse.dx * k;
     player.pitch -= mouse.dy * k;
     player.pitch = Math.max(-89 * DEG, Math.min(89 * DEG, player.pitch));

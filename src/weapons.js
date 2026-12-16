@@ -21,7 +21,7 @@ export const WEAPONS = {
     reload: 2.2,
     falloff: 'rifle',
     adsZoom: 1.3,
-    spread: { hip: 0.9, ads: 0.12, move: 1.8, air: 4.0, crouchMul: 0.7, bloom: 0.32, bloomMax: 2.4, bloomDecay: 7 },
+    spread: { hip: 0.9, ads: 0.12, move: 0.6, air: 4.0, crouchMul: 0.7, bloom: 0.32, bloomMax: 2.4, bloomDecay: 7 },
     recoil: { up: 0.65, upVar: 0.15, side: 0.32, recover: 9, adsMul: 0.75, crouchMul: 0.85, kick: 1 },
     sound: 'rifle',
   },

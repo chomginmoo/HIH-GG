@@ -99,8 +99,8 @@ export class ViewModel {
     // 마우스를 따라 살짝 늦게 움직임
     const sw = this.sway;
     const k = 1 - a * 0.7;
-    sw.vx += (-st.dx * 0.00028 * k - sw.x) * 60 * dt - sw.vx * 12 * dt;
-    sw.vy += (st.dy * 0.00028 * k - sw.y) * 60 * dt - sw.vy * 12 * dt;
+    sw.vx += (-st.dx * 0.00016 * k - sw.x) * 60 * dt - sw.vx * 12 * dt;
+    sw.vy += (st.dy * 0.00016 * k - sw.y) * 60 * dt - sw.vy * 12 * dt;
     sw.x += sw.vx * dt * 6; sw.y += sw.vy * dt * 6;
     sw.x = Math.max(-0.03, Math.min(0.03, sw.x)); sw.y = Math.max(-0.03, Math.min(0.03, sw.y));
 
