@@ -165,6 +165,16 @@ export class Hud {
     el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 1000 }).onfinish = () => el.remove();
     while ($('hitDir').children.length > 4) $('hitDir').firstChild.remove();
   }
+  // 가까운 폭발: 하얀 섬광 → 주황으로 식음
+  blastFlash(k) {
+    let el = document.getElementById('blastFlash');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'blastFlash';
+      el.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,250,230,.95) 0%,rgba(255,190,90,.75) 55%,rgba(255,120,40,.55) 100%);';
+      $('hurt').after(el);
+    }
+    el.animate([{ opacity: Math.min(0.9, 0.25 + k * 0.7) }, { opacity: k * 0.25, offset: 0.25 }, { opacity: 0 }], { duration: 300 + k * 600, easing: 'ease-out' });
+  }
   hurt(strength) {
     $('hurt').animate([{ opacity: Math.min(1, 0.55 + strength * 1.5) }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
   }

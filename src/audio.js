@@ -2,6 +2,7 @@
 let ctx = null, master = null, noiseBuf = null, verb = null;
 let bus = null; // 지금 소리를 내보낼 곳 (보통 master, 멀리서 나는 소리는 거리·방향 노드)
 let volume = 0.7;
+let muff = null, comp = null;
 
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -11,9 +12,11 @@ export function initAudio() {
   master = ctx.createGain();
   master.gain.value = volume;
   // 마지막에 가볍게 눌러 찢어지는 소리 방지
-  const comp = ctx.createDynamicsCompressor();
+  comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -10; comp.ratio.value = 6;
-  master.connect(comp).connect(ctx.destination);
+  // 귀 먹먹함용 필터 (평소에는 다 통과)
+  muff = ctx.createBiquadFilter(); muff.type = 'lowpass'; muff.frequency.value = 20000; muff.Q.value = 0.5;
+  master.connect(muff).connect(comp).connect(ctx.destination);
   bus = master;
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
@@ -24,6 +27,28 @@ export function initAudio() {
   const fb = ctx.createGain(); fb.gain.value = 0.35;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
   verb.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master);
+}
+
+// 가까운 폭발: 잠깐 소리가 먹먹해지고 삐- 하는 이명 (k: 0~1)
+export function deafen(k) {
+  if (!ctx || !muff) return;
+  // 쾅 소리는 그대로 들리고, 그 뒤 0.12초부터 먹먹해짐
+  const t = ctx.currentTime, t0 = t + 0.12, hold = 0.25 + k * 1.2, low = Math.max(250, 1600 - k * 1300);
+  const f = muff.frequency;
+  f.cancelScheduledValues(t);
+  f.setValueAtTime(Math.max(f.value, 300), t0);
+  f.exponentialRampToValueAtTime(low, t0 + 0.06);
+  f.setValueAtTime(low, t0 + hold);
+  f.exponentialRampToValueAtTime(20000, t0 + hold + 1.2);
+  // 이명 (삐-): 먹먹함 필터를 거치지 않게 압축기로 바로. 음량 설정은 따름
+  const o = ctx.createOscillator(), g = ctx.createGain(), v = 0.07 * k * volume;
+  o.type = 'sine'; o.frequency.value = 3600 + Math.random() * 400;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(v, t0 + 0.08);
+  g.gain.setValueAtTime(v, t0 + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + hold + 1.4);
+  o.connect(g).connect(comp);
+  o.start(t); o.stop(t0 + hold + 1.5);
 }
 
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }

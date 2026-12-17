@@ -1363,7 +1363,7 @@ function shoot(gst, now) {
   vm.fire(gunDef.recoil.kick);
   camFx.punch = Math.min(0.06, camFx.punch + 0.012 * gunDef.recoil.kick * (1 - adsT * 0.5));
   audio.play(gunDef.sound);
-  shake += 0.0025 * (gunDef.pellets > 1 || gunDef.scope ? 2 : 1);
+  shake += 0.0025 * (gunDef.pellets > 1 || gunDef.scope ? 2 : gunDef.kind === 'heavy' ? 2.2 : 1);
   // 총구 위치 (화면상 총구를 지나는 광선). 조준경으로 볼 때는 화면 아래 가운데에서
   vm.muzzleNDC(ndc);
   if (gunDef.scope && adsT > 0.85) ndc.set(0, -0.6);
@@ -1386,10 +1386,11 @@ function fireRocket(o, dir) {
   const m = tmpV.set(ndc.x, ndc.y, 0.5).unproject(camera).sub(camera.position).normalize();
   const from = [o[0] + m.x * 0.6, o[1] + m.y * 0.6, o[2] + m.z * 0.6];
   rockets.spawn({ o, d: dir, from, def: gunDef, owner: me(), mine: true, seq: shotSeq, t: Math.round(shotClock) });
-  vm.fire(1.1); vm.kz += 0.07; // 위로 튀기보다 뒤로 밀림
-  camFx.punch = Math.min(0.08, camFx.punch + 0.05);
+  vm.fire(1.8); vm.kz += 0.11; // 어깨가 뒤로 크게 밀림
+  camFx.punch = Math.min(0.11, camFx.punch + 0.075);
+  camFx.hitRoll += (Math.random() < 0.5 ? -1 : 1) * 2.2 * DEG;
   audio.play(gunDef.sound);
-  shake += 0.012;
+  shake += 0.028;
   fx.flash([o[0] + dir[0] * 0.8, o[1] + dir[1] * 0.8, o[2] + dir[2] * 0.8]);
   // 뒤로 뿜는 연기
   fx.puff([o[0] - dir[0] * 0.6 + rightV.x * 0.25, o[1] - dir[1] * 0.6, o[2] - dir[2] * 0.6 + rightV.z * 0.25], 'smoke', 5, 1.2, 1.5);
@@ -1429,13 +1430,19 @@ function bodyBox(t) { const b = t.boxes(); return { min: b.body.min, max: [b.bod
 
 function onRocketBoom(rk, pt, normal, direct, water) {
   const R = rk.def.rocket;
-  fx.explosion(pt, R.radius);
-  if (!water) fx.decal(pt, normal);
+  fx.explosion(pt, R.radius, normal, water);
   const cam = camera.position;
   const dist = Math.hypot(pt[0] - cam.x, pt[1] - cam.y, pt[2] - cam.z);
   audio.playAt('explode', dist, panOf(pt[0], pt[2]));
-  shake += Math.max(0, 0.05 * (1 - dist / 30));
-  camFx.punch = Math.min(0.1, camFx.punch + Math.max(0, 0.04 * (1 - dist / 12)));
+  // 가까울수록 크게 흔들리고, 아주 가까우면 화면이 번쩍이고 귀가 먹먹해짐
+  shake += Math.max(0, 0.07 * (1 - dist / 35));
+  camFx.punch = Math.min(0.12, camFx.punch + Math.max(0, 0.05 * (1 - dist / 14)));
+  const near = Math.max(0, 1 - dist / (R.radius * 2.5));
+  if (near > 0 && !dead) {
+    camFx.hitRoll += (Math.random() < 0.5 ? -1 : 1) * near * 5 * DEG;
+    hud.blastFlash(near);
+    audio.deafen(near);
+  }
 
   // 폭발에 밀려남 (내 화면에서 나만 계산)
   if (!dead) {

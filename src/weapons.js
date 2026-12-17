@@ -24,7 +24,8 @@ const SP = {
 const RC = {
   rifle: { up: 0.24, upVar: 0.06, side: 0.11, recover: 11, adsMul: 0.75, crouchMul: 0.85, kick: 1 },
   smg: { up: 0.17, upVar: 0.05, side: 0.12, recover: 12, adsMul: 0.75, crouchMul: 0.85, kick: 0.7 },
-  heavy: { up: 0.22, upVar: 0.06, side: 0.13, recover: 10, adsMul: 0.75, crouchMul: 0.8, kick: 1.1 },
+  // 중화기: 한 발이 센 대신 반동이 돌격소총의 2배쯤 (화면도 더 흔들림)
+  heavy: { up: 0.5, upVar: 0.12, side: 0.26, recover: 8.5, adsMul: 0.8, crouchMul: 0.8, kick: 2.2 },
   sniper: { up: 2.6, upVar: 0.3, side: 0.35, recover: 7, adsMul: 0.7, crouchMul: 0.85, kick: 2.2 },
   shotgun: { up: 1.8, upVar: 0.25, side: 0.4, recover: 8, adsMul: 0.8, crouchMul: 0.85, kick: 2 },
   pistol: { up: 0.8, upVar: 0.15, side: 0.2, recover: 10, adsMul: 0.8, crouchMul: 0.9, kick: 1.2 },
@@ -52,29 +53,29 @@ function gun(key, o) {
 
 export const WEAPONS = {
   // ── 돌격병: 돌격소총
-  AssaultRifle_2: gun('AssaultRifle_2', { cls: 'assault', name: 'AK 표준형', body: 18, head: 36, rpm: 600, auto: true, mag: 30, reload: 2.2, falloff: 'rifle', note: '돌격병 기본 총' }),
-  AssaultRifle2_2: gun('AssaultRifle2_2', { cls: 'assault', name: 'M4 표준형', body: 16, head: 32, rpm: 720, auto: true, mag: 30, reload: 2.0, falloff: 'rifle', note: '무난한 만능형', spread: { ads: 0.1 } }),
-  AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M4 점사형', body: 22, head: 44, rpm: 900, burst: { n: 3, gap: 0.35 }, mag: 30, reload: 2.1, falloff: 'rifle', note: '3발 점사, 점사 사이 0.35초', recoil: { up: 0.3 } }),
+  AssaultRifle_2: gun('AssaultRifle_2', { cls: 'assault', name: 'AK 표준형', body: 14, head: 28, rpm: 600, auto: true, mag: 30, reload: 2.2, falloff: 'rifle', note: '돌격병 기본 총' }),
+  AssaultRifle2_2: gun('AssaultRifle2_2', { cls: 'assault', name: 'M4 표준형', body: 12, head: 24, rpm: 720, auto: true, mag: 30, reload: 2.0, falloff: 'rifle', note: '무난한 만능형', spread: { ads: 0.1 } }),
+  AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M4 점사형', body: 17, head: 34, rpm: 900, burst: { n: 3, gap: 0.35 }, mag: 30, reload: 2.1, falloff: 'rifle', note: '3발 점사, 점사 사이 0.35초', recoil: { up: 0.3 } }),
   // ── 돌파병: 기관단총
-  SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'PDW', body: 13, head: 26, rpm: 900, auto: true, mag: 40, reload: 2.0, falloff: 'smg', sound: 'smg', note: '돌파병 기본 총' }),
-  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '머신 피스톨', body: 11, head: 22, rpm: 1100, auto: true, mag: 25, reload: 1.5, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '이동 120%, 10m부터 데미지 감소', spread: { hip: 1.25, ads: 0.35 } }),
+  SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'PDW', body: 10, head: 20, rpm: 900, auto: true, mag: 40, reload: 2.0, falloff: 'smg', sound: 'smg', note: '돌파병 기본 총' }),
+  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '머신 피스톨', body: 8, head: 16, rpm: 1100, auto: true, mag: 25, reload: 1.5, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '이동 120%, 10m부터 데미지 감소', spread: { hip: 1.25, ads: 0.35 } }),
   // ── 중화기병: 대형 불펍
-  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 15, head: 30, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
-  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 21, head: 42, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 0.3 } }),
+  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 20, head: 40, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
+  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 28, head: 56, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 1.0, side: 0.38 } }),
   // 바주카포: 로켓이 날아가 터짐. 직격은 한 방, 폭발은 4m 안에서 가까울수록 셈 (쏜 사람도 다침)
-  Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, direct: 160, max: 110, min: 20, life: 5 }, note: '직격 한 방, 폭발 4m (나도 다침)', recoil: { up: 2.6, kick: 2.6 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
+  Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, direct: 160, max: 83, min: 15, life: 5 }, note: '직격 한 방, 폭발 4m (나도 다침)', recoil: { up: 5, upVar: 0.8, side: 1.2, recover: 5, kick: 3 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)
-  SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: '볼트 저격총', body: 80, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '저격수 기본 총' }),
-  SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: '대구경 저격총', body: 100, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
-  SniperRifle_4: gun('SniperRifle_4', { cls: 'sniper', name: '반자동 저격총', body: 45, head: 110, rpm: 200, mag: 10, reload: 2.6, scope: 2, adsTime: 0.15, sound: 'sniper', note: '반자동, 조준경 2배', recoil: { up: 1.4, kick: 1.4 } }),
+  SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: '볼트 저격총', body: 60, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '저격수 기본 총' }),
+  SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: '대구경 저격총', body: 75, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
+  SniperRifle_4: gun('SniperRifle_4', { cls: 'sniper', name: '반자동 저격총', body: 34, head: 110, rpm: 200, mag: 10, reload: 2.6, scope: 2, adsTime: 0.15, sound: 'sniper', note: '반자동, 조준경 2배', recoil: { up: 1.4, kick: 1.4 } }),
   // ── 근접전병: 산탄총 (한 발에 8알, 한 발씩 재장전)
-  Shotgun_1: gun('Shotgun_1', { cls: 'melee', name: '펌프 산탄총', body: 12, head: 24, pellets: 8, pelletSpread: 4.2, rpm: 70, mag: 6, reloadEach: 0.5, falloff: 'shotgun', sound: 'shotgun', cycle: 'pump', note: '근접전병 기본 총' }),
-  Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: '반자동 산탄총', body: 9, head: 18, pellets: 8, pelletSpread: 4.8, rpm: 150, mag: 6, reloadEach: 0.45, falloff: 'shotgun', sound: 'shotgun', note: '연사 빠름', recoil: { up: 1.3 } }),
-  Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '2연발 산탄총', body: 16, head: 32, pellets: 8, pelletSpread: 6, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '2발 연속, 8m 넘으면 약함', recoil: { up: 2.2 } }),
+  Shotgun_1: gun('Shotgun_1', { cls: 'melee', name: '펌프 산탄총', body: 9, head: 18, pellets: 8, pelletSpread: 4.2, rpm: 70, mag: 6, reloadEach: 0.5, falloff: 'shotgun', sound: 'shotgun', cycle: 'pump', note: '근접전병 기본 총' }),
+  Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: '반자동 산탄총', body: 7, head: 14, pellets: 8, pelletSpread: 4.8, rpm: 150, mag: 6, reloadEach: 0.45, falloff: 'shotgun', sound: 'shotgun', note: '연사 빠름', recoil: { up: 1.3 } }),
+  Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '2연발 산탄총', body: 12, head: 24, pellets: 8, pelletSpread: 6, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '2발 연속, 8m 넘으면 약함', recoil: { up: 2.2 } }),
   // ── 보조 무기 (모든 클래스)
-  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: '표준 권총', body: 20, head: 40, rpm: 400, mag: 12, reload: 1.5, falloff: 'pistol', sound: 'pistol', note: '기본 보조 무기' }),
-  Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '자동 권총', body: 14, head: 28, rpm: 900, auto: true, mag: 20, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '자동 사격', recoil: { up: 0.22, side: 0.14 }, spread: { bloom: 0.1 } }),
-  Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '장총열 리볼버', body: 50, head: 100, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
+  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: '표준 권총', body: 15, head: 30, rpm: 400, mag: 12, reload: 1.5, falloff: 'pistol', sound: 'pistol', note: '기본 보조 무기' }),
+  Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '자동 권총', body: 11, head: 22, rpm: 900, auto: true, mag: 20, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '자동 사격', recoil: { up: 0.22, side: 0.14 }, spread: { bloom: 0.1 } }),
+  Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '장총열 리볼버', body: 38, head: 76, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
   // ── 칼 (3번): 2번 베면 처치, 들고 있으면 이동 115%
   Knife: gun('Knife', { cls: 'knife', name: '칼', body: 55, head: 55, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, speedMul: 1.15, sound: 'swing', note: '2번 베면 처치, 이동 115%' }),
 };
