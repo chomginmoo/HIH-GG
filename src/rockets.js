@@ -1,4 +1,4 @@
-// 무반동포 로켓: 곧게 날아가다 벽·땅·사람에 닿으면 터진다.
+// 바주카포 로켓: 곧게 날아가다 벽·땅·사람에 닿으면 터진다.
 // 모든 화면이 같은 출발점·방향으로 똑같이 날려서 보여 주고, 데미지는 쏜 사람 화면에서 정해 호스트에게 보낸다.
 import * as THREE from 'three';
 import { hitTargets } from './targets.js';
@@ -102,8 +102,4 @@ export function distToBox(p, b) {
 }
 
 // 폭발 데미지: 직격은 R.direct, 아니면 반경 안에서 가까울수록 max → 가장자리 min
-export function splashDamage(R, r, direct) {
-  if (direct) return R.direct;
-  if (!(r >= 0) || r > R.radius) return 0;
-  return Math.round(R.max - (R.max - R.min) * (r / R.radius));
-}
+export { splashDamage } from './weapons.js';

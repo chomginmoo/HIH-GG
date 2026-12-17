@@ -115,7 +115,7 @@ const SND = {
     noise(t, 0.12, { type: 'highpass', freq: 1200, gain: 0.5, decay: 0.1 });
     tone(t, 0.25, { freq: 110 * p, to: 38, type: 'triangle', gain: 1.0 });
   },
-  // 무반동포 발사: 쿵 + 쉬익
+  // 바주카포 발사: 쿵 + 쉬익
   rocket() {
     const t = ctx.currentTime;
     const g = noise(t, 0.5, { type: 'lowpass', freq: 900, q: 0.7, gain: 1.0, decay: 0.45, sweep: 0.4 });

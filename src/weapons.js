@@ -65,8 +65,8 @@ export const WEAPONS = {
   //    키 이름(Bullpup_1·3)은 저장된 장비·통신과 맞추려고 그대로 둠
   Bullpup_1: gun('Bullpup_1', { cls: 'heavy', model: 'M249', name: 'M249', body: 14, head: 28, rpm: 800, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '5.56mm 100발. 중화기병 기본 총' }),
   Bullpup_3: gun('Bullpup_3', { cls: 'heavy', model: 'PKM', name: 'PKM', body: 21, head: 42, rpm: 650, auto: true, mag: 100, reload: 4.8, falloff: 'rifle', sound: 'heavy', note: '7.62mm 100발. 한 발이 세고 반동 큼', recoil: { up: 1.0, side: 0.38 } }),
-  // 칼 구스타프(무반동포): 로켓이 날아가 터짐. 직격은 한 방, 폭발은 4m 안에서 가까울수록 셈 (쏜 사람도 다침)
-  Bazooka: gun('Bazooka', { cls: 'heavy', name: '칼 구스타프', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, direct: 160, max: 83, min: 15, life: 5 }, note: '84mm 무반동포. 직격 한 방, 폭발 4m (나도 다침)', recoil: { up: 5, upVar: 0.8, side: 1.2, recover: 5, kick: 3 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
+  // 바주카포: 로켓이 날아가 터짐. 직격은 한 방, 폭발은 4m 안에서 가까울수록 셈 (쏜 사람도 다침)
+  Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, kill: 1.5, direct: 160, max: 90, min: 15, life: 5 }, note: '직격·1.5m 안 폭발은 한 방, 폭발 4m (나도 다침)', recoil: { up: 5, upVar: 0.8, side: 1.2, recover: 5, kick: 3 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: 'M24', body: 60, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '7.62mm 볼트식. 저격수 기본 총' }),
   SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: 'AWM', body: 75, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '.338 대구경. 몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
@@ -109,4 +109,14 @@ export function killStats(def, hp = 100) {
   // 탄창이 모자라면 재장전 시간 포함
   if (def.mag && n > def.mag) t += def.reloadEach ? def.reloadEach * (n - def.mag) : def.reload;
   return { shots: n, time: t };
+}
+
+// 폭발 데미지: 직격은 R.direct, 몸이 폭발 중심에서 R.kill m 안이면 R.direct(즉사),
+// 그 밖은 R.max → R.radius 끝에서 R.min 까지 줄어듦. 화면과 방장 판정이 같은 식을 쓴다
+export function splashDamage(R, r, direct) {
+  if (direct) return R.direct;
+  if (!(r >= 0) || r > R.radius) return 0;
+  const kill = R.kill || 0;
+  if (r <= kill) return R.direct;
+  return Math.round(R.max - (R.max - R.min) * ((r - kill) / (R.radius - kill)));
 }

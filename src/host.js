@@ -2,7 +2,7 @@
 // io.send(type, data, to?) — to 가 없으면 모두(호스트 자신 포함)에게
 // io.posOf(id) → [x,y,z] | null, io.spawns → [{x,y,z}, ...], io.now() → ms
 // io.visible(a, b) → a(눈 위치)에서 b가 보이면 true (없으면 보이는지 따지지 않음)
-import { WEAPONS, falloffMul } from './weapons.js';
+import { WEAPONS, falloffMul, splashDamage } from './weapons.js';
 import { CLASSES, cleanLoadout, slotsOf } from './classes.js';
 
 export const RESPAWN_MS = 3000;
@@ -210,7 +210,7 @@ export class HostMatch {
     return true;
   }
 
-  // 무반동포: part 'direct'(직격) | 'splash'(폭발, r = 폭발 중심에서 몸까지 거리). 쏜 사람 자신도 맞음.
+  // 바주카포: part 'direct'(직격) | 'splash'(폭발, r = 폭발 중심에서 몸까지 거리). 쏜 사람 자신도 맞음.
   // 로켓이 날아가는 동안 쏜 사람이 죽어도 폭발은 그대로 들어감
   onRocketHit(A, V, def, hit) {
     const R = def.rocket;
@@ -234,7 +234,7 @@ export class HostMatch {
     }
     if (rk.ids.has(V.id) || rk.ids.size >= (def.maxHits || 8)) { this.rejected.rate++; return false; }
     rk.ids.add(V.id);
-    const dmg = direct ? R.direct : Math.round(R.max - (R.max - R.min) * (r / R.radius));
+    const dmg = splashDamage(R, r, direct);
     V.hp = Math.max(0, V.hp - dmg);
     if (V !== A) { V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name; }
     this.io.send('hp', { v: V.id, hp: V.hp, a: A.id, d: dmg, h: direct ? 1 : 0 });

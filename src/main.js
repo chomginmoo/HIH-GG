@@ -659,7 +659,7 @@ function applyGame(t, d) {
   } else if (t === 'kill') {
     const victim = d.v === me();
     if (d.self) {
-      // 자폭 (무반동포에 내가 맞음)
+      // 자폭 (바주카포에 내가 맞음)
       hud.killfeed(nickOf(d.v), `${d.w} 자폭`, '', false, victim, teamOf(d.v));
       if (victim) die(d.v, d.w, false, true);
       else { const r = remotes.get(d.v); if (r) r.markDead(null); }
@@ -1383,7 +1383,7 @@ function shoot(gst, now) {
   finishShot(agg, now);
 }
 
-// ── 무반동포: 로켓은 눈 위치에서 조준 방향으로 날아감. 다른 사람 화면에서도 같은 길로 날아가 터진다
+// ── 바주카포: 로켓은 눈 위치에서 조준 방향으로 날아감. 다른 사람 화면에서도 같은 길로 날아가 터진다
 function fireRocket(o, dir) {
   const dr = dir.map((x) => Math.round(x * 1000) / 1000);
   netShot({ e: r3(o), k: 'rocket', d: dr });
@@ -1503,9 +1503,26 @@ function onRocketBoom(rk, pt, normal, direct, water) {
       agg.map.set(t, { dmg, head: t === direct, point: boxCenter(t.boxes().head), n: 1, killed });
       BF.lastHit = { part: t === direct ? 'direct' : 'splash', dmg, dist: rr, killed };
     }
+    // 혼자 연습: 내 로켓에 나도 다침 (죽으면 잠깐 뒤 다시 태어남)
+    if (!dead) {
+      const rr = distToBox(pt, bodyBox(selfTarget));
+      if (rr <= R.radius && boomSees(pt, selfTarget.boxes().body)) {
+        const dmg = splashDamage(R, rr, false);
+        hp = Math.max(0, hp - dmg); hud.setHp(hp, maxHp);
+        audio.play('hurt'); hud.hurt(dmg / maxHp);
+        BF.selfHit = { dmg, dist: rr };
+        if (hp <= 0) {
+          die(null, rk.def.name, false, true);
+          setTimeout(() => {
+            if (state !== 'play' || mode !== 'practice' || !dead) return;
+            dead = false; deathBy = null; $('death').classList.add('hidden'); respawn();
+          }, 1800);
+        }
+      }
+    }
   }
   const keep = gunDef;
-  gunDef = rk.def; // 처치 알림에 무반동포 이름이 나오게
+  gunDef = rk.def; // 처치 알림에 바주카포 이름이 나오게
   finishShot(agg, now);
   gunDef = keep;
 }
