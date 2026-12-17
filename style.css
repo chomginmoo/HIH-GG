@@ -234,3 +234,50 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 .resTable th:first-child, .resTable td:first-child, #board th:first-child, #board td:first-child { width: 30px; text-align: left !important; color: #9fb0c6; }
 .resTable tr.me td:first-child, #board tr.me td:first-child { color: #ffd84d; }
 #board td small { font-size: 11px; color: #ffd84d; margin-left: 4px; }
+
+/* ── 4단계: 무기 칸, 조준경, 클래스 선택 */
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+#slots { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-bottom: 8px; }
+#slots div { font-size: 12px; font-weight: 700; color: rgba(221, 230, 241, 0.55); padding: 2px 8px; border-radius: 5px; }
+#slots div kbd { font-size: 10px; padding: 1px 5px; margin-right: 6px; box-shadow: none; background: rgba(233, 238, 245, 0.35); }
+#slots div.on { color: #1b2638; background: rgba(255, 216, 77, 0.92); }
+#slots div.on kbd { background: #1b2638; color: #ffd84d; }
+#death small { font-size: 12px; color: #d9c4c4; margin-top: 2px; }
+#death small kbd { font-size: 11px; padding: 1px 6px; }
+
+#scope { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0, transparent 38vh, rgba(0, 0, 0, 0.55) 38.4vh, #000 39.5vh); }
+#scope .ring { position: absolute; left: 50%; top: 50%; width: 78vh; height: 78vh; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.8), inset 0 0 40px rgba(0, 0, 0, 0.5); }
+#scope i { position: absolute; left: 50%; top: 50%; background: rgba(0, 0, 0, 0.85); }
+#scope i.h { width: 78vh; height: 2px; transform: translate(-50%, -50%); }
+#scope i.v { width: 2px; height: 78vh; transform: translate(-50%, -50%); }
+#scope b { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 4px #ff3b30; }
+
+.panel button.classBtn { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; text-align: left; padding: 10px 14px; }
+.classBtn small { font-size: 12px; color: #9fb0c6; }
+.classBtn b { font-size: 15px; }
+.classBtn span { font-size: 12px; color: #ffd84d; }
+
+#classSel { background: rgba(10, 16, 26, 0.6); backdrop-filter: blur(3px); z-index: 28; }
+.csPanel { width: 960px; max-width: 96vw; max-height: 96vh; overflow: auto; }
+.csPanel h2 small { font-size: 13px; color: #ffd84d; font-weight: 700; margin-left: 8px; }
+.csGrid { display: grid; grid-template-columns: 190px 1fr 280px; gap: 16px; min-height: 380px; }
+#csClasses { display: flex; flex-direction: column; gap: 8px; }
+#csClasses button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; }
+#csClasses button small { font-size: 12px; color: #a9b8cb; font-weight: 600; }
+.panel #csClasses button.on, .panel .csWeps button.on { background: #ffd84d; color: #1b2638; }
+.panel #csClasses button.on small { color: #4a4020; }
+.csMid { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#csView { width: 100%; height: 190px; border-radius: 10px; background: radial-gradient(ellipse at 50% 60%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02)); }
+.csMid h4 { font-size: 13px; color: #c9d6e8; margin-top: 4px; }
+.csMid h4 small { font-weight: 500; color: #8fa3bd; }
+.csWeps { display: flex; flex-wrap: wrap; gap: 6px; }
+.csWeps button { flex: 1 1 120px; padding: 9px 10px; font-size: 14px; }
+.csInfo h3 { font-size: 20px; font-weight: 800; color: #ffd84d; }
+.csInfo .dim { margin: 2px 0 10px; }
+.csBar { display: grid; grid-template-columns: 48px 1fr 74px; align-items: center; gap: 8px; margin: 7px 0; font-size: 13px; font-weight: 600; color: #d5e0ee; }
+.csBar i { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.csBar em { display: block; height: 100%; background: linear-gradient(90deg, #ffd84d, #ffb52e); border-radius: 4px; }
+.csBar small { font-size: 12px; color: #aab8ca; text-align: right; font-variant-numeric: tabular-nums; }
+#csKill { margin-top: 12px; font-size: 13px; line-height: 1.6; color: #c9d6e8; }
+#csKill b { color: #fff; }

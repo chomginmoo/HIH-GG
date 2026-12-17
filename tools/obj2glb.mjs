@@ -1,16 +1,19 @@
 // OBJ(+MTL) → GLB 변환기 (총 모델용, 외부 라이브러리 없음)
-// 사용: node tools/obj2glb.mjs <입력.obj> <출력.glb> [실제 길이 m]
+// 사용: node tools/obj2glb.mjs <입력.obj> <출력.glb> <배율 m/단위> [손잡이 위치 0~1]
 // - 총구가 원래 +X 방향인 Quaternius 총을 -Z(앞) 방향으로 돌린다.
-// - 길이를 실제 m 단위로 맞추고, 총구 위치를 노드 extras.muzzle 에 기록한다.
+// - 모든 총을 같은 배율로 줄여 서로 크기가 맞게 한다.
+// - 원점 = 손잡이 윗부분(손이 쥐는 곳). 총구·조준선 높이를 노드 extras 에 기록한다.
+//   손잡이 위치는 총 길이에 대한 비율(뒤끝 0, 총구 1)로 준다 (tools/guns.json 참고)
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [, , inObj, outGlb, lenArg] = process.argv;
-if (!inObj || !outGlb) {
-  console.error('사용: node tools/obj2glb.mjs <입력.obj> <출력.glb> [길이m]');
+const [, , inObj, outGlb, scaleArg, gripArg] = process.argv;
+if (!inObj || !outGlb || !scaleArg) {
+  console.error('사용: node tools/obj2glb.mjs <입력.obj> <출력.glb> <배율> [손잡이 0~1]');
   process.exit(1);
 }
-const targetLen = parseFloat(lenArg || '0.9');
+const scale = parseFloat(scaleArg);
+const gripFrac = gripArg != null ? parseFloat(gripArg) : 0.3;
 
 const objText = fs.readFileSync(inObj, 'utf8');
 const mtlPath = inObj.replace(/\.obj$/i, '.mtl');
@@ -43,25 +46,47 @@ for (const line of objText.split(/\r?\n/)) {
   }
 }
 
-// 좌표 변환: +X(총구) → -Z, 길이 맞추기
-let minX = Infinity, maxX = -Infinity;
-for (const v of V) { minX = Math.min(minX, v[0]); maxX = Math.max(maxX, v[0]); }
-const s = targetLen / (maxX - minX);
+// 좌표 변환: +X(총구) → -Z, 배율 적용
+let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+for (const v of V) { minX = Math.min(minX, v[0]); maxX = Math.max(maxX, v[0]); minY = Math.min(minY, v[1]); maxY = Math.max(maxY, v[1]); }
+const L = maxX - minX, H = maxY - minY;
+const s = scale;
 const tf = (v) => [v[2] * s, v[1] * s, -v[0] * s];
 const tn = (n) => [n[2], n[1], -n[0]];
 
+// 옆모습 윤곽: 길이 방향 60칸마다 가장 낮은·높은 Y (변을 따라 표본을 찍어 긴 면도 잡음)
+const NB = 60, lo = new Array(NB).fill(Infinity), hi = new Array(NB).fill(-Infinity);
+for (const tri of groups.values()) for (let t = 0; t < tri.length; t += 3) {
+  for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const P = V[tri[t + a][0]], Q = V[tri[t + b][0]];
+    for (let u = 0; u <= 1; u += 0.05) {
+      const x = P[0] + (Q[0] - P[0]) * u, y = P[1] + (Q[1] - P[1]) * u;
+      const i = Math.min(NB - 1, Math.floor(((x - minX) / L) * NB));
+      lo[i] = Math.min(lo[i], y); hi[i] = Math.max(hi[i], y);
+    }
+  }
+}
+const los = lo.filter(Number.isFinite).sort((a, b) => a - b);
+const recvBottom = los[Math.floor(los.length * 0.7)]; // 몸통 아랫선 (손잡이·탄창·개머리판을 뺀 대부분)
+const gi = Math.round(gripFrac * NB);
+// 조준선: 손잡이 조금 뒤 ~ 앞 85% 사이 윗선의 70% 값 (조준경 달린 총은 조준경 위가 됨)
+const tops = hi.slice(Math.max(0, gi - 6), Math.round(NB * 0.85)).filter(Number.isFinite).sort((a, b) => a - b);
+const sightY = tops[Math.floor(tops.length * 0.7)];
+
 // 총구: 앞쪽 끝 4% 구간 꼭짓점의 평균 높이
-const front = V.filter((v) => v[0] > maxX - (maxX - minX) * 0.04);
+const front = V.filter((v) => v[0] > maxX - L * 0.04);
 const my = front.reduce((a, v) => a + v[1], 0) / front.length;
 const mz = front.reduce((a, v) => a + v[2], 0) / front.length;
-const muzzle = tf([maxX, my, mz]);
-
-// 원점을 경계 상자 중심으로
-const all = V.map(tf);
+// 원점 = 손잡이 윗부분 (폭 방향은 가운데)
+let minZ = Infinity, maxZ = -Infinity;
+for (const v of V) { minZ = Math.min(minZ, v[2]); maxZ = Math.max(maxZ, v[2]); }
+const G = tf([minX + gripFrac * L, recvBottom, (minZ + maxZ) / 2]);
+const off = (v) => [v[0] - G[0], v[1] - G[1], v[2] - G[2]];
+const muzzle = off(tf([maxX, my, mz]));
+const sight = (sightY - recvBottom) * s;
+const all = V.map((v) => off(tf(v)));
 const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
 for (const v of all) for (let k = 0; k < 3; k++) { bmin[k] = Math.min(bmin[k], v[k]); bmax[k] = Math.max(bmax[k], v[k]); }
-const c = [0, 1, 2].map((k) => (bmin[k] + bmax[k]) / 2);
-const off = (v) => [v[0] - c[0], v[1] - c[1], v[2] - c[2]];
 
 // 바이너리 버퍼 구성
 const chunks = [];
@@ -111,8 +136,9 @@ const gltf = {
   nodes: [{
     name, mesh: 0,
     extras: {
-      muzzle: off(muzzle).map((x) => +x.toFixed(4)),
-      size: [0, 1, 2].map((k) => +(bmax[k] - bmin[k]).toFixed(4)),
+      muzzle: muzzle.map((x) => +x.toFixed(4)),          // 손잡이 기준 총구 위치 (m)
+      sight: +sight.toFixed(4),                           // 손잡이 기준 조준선 높이 (m)
+      min: bmin.map((x) => +x.toFixed(4)), max: bmax.map((x) => +x.toFixed(4)),
     },
   }],
   meshes: [{ name, primitives }],
@@ -131,4 +157,4 @@ const bh = Buffer.alloc(8); bh.writeUInt32LE(bin.length, 0); bh.writeUInt32LE(0x
 const out = Buffer.concat([header, jh, json, bh, bin]);
 fs.mkdirSync(path.dirname(outGlb), { recursive: true });
 fs.writeFileSync(outGlb, out);
-console.log(`${name}: ${(out.length / 1024).toFixed(1)}KB, 총구 ${gltf.nodes[0].extras.muzzle}, 크기 ${gltf.nodes[0].extras.size}`);
+console.log(`${name}: ${(out.length / 1024).toFixed(1)}KB, 총구 ${gltf.nodes[0].extras.muzzle}, 조준선 ${gltf.nodes[0].extras.sight}`);

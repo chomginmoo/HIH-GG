@@ -3,6 +3,7 @@
 // io.posOf(id) → [x,y,z] | null, io.spawns → [{x,y,z}, ...], io.now() → ms
 // io.visible(a, b) → a(눈 위치)에서 b가 보이면 true (없으면 보이는지 따지지 않음)
 import { WEAPONS, falloffMul } from './weapons.js';
+import { CLASSES, cleanLoadout, slotsOf } from './classes.js';
 
 export const RESPAWN_MS = 3000;
 export const PROTECT_MS = 2000;
@@ -27,10 +28,12 @@ export class HostMatch {
 
   now() { return this.io.now(); }
 
-  addPlayer(id, nick, maxHp = 100) {
+  addPlayer(id, nick, loadout) {
     let p = this.players.get(id);
     if (p) { p.nick = nick; return p; }
-    p = { id, nick, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
+    const lo = cleanLoadout(loadout);
+    const maxHp = CLASSES[lo.c].hp;
+    p = { id, nick, lo, nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
     this.players.set(id, p);
     // 경기 중에 들어오면 바로 부활해서 참여
     if (this.phase === 'play' || this.phase === 'countdown') this.spawn(p, this.phase === 'play');
@@ -42,6 +45,21 @@ export class HostMatch {
     this.players.delete(id);
     if (this.phase === 'play' && this.players.size < 2) this.finish('혼자 남아서 경기가 끝났어요');
     this.broadcast();
+  }
+
+  // 클래스·무기 바꾸기. 대기실·결과 화면에서는 바로, 경기 중에는 다음 부활 때 적용
+  setLoadout(id, loadout) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const lo = cleanLoadout(loadout);
+    if (this.phase === 'play' || this.phase === 'countdown') { p.nextLo = lo; return; }
+    this.applyLoadout(p, lo);
+    if (p.alive) p.hp = p.maxHp;
+    this.io.send('lo', { v: p.id, lo, mh: p.maxHp, hp: p.hp });
+  }
+  applyLoadout(p, lo) {
+    p.lo = lo; p.nextLo = null;
+    p.maxHp = CLASSES[lo.c].hp;
   }
 
   setNick(id, nick) { const p = this.players.get(id); if (p) { p.nick = nick; this.broadcast(); } }
@@ -115,9 +133,10 @@ export class HostMatch {
   spawn(p, protect = true, used) {
     const idx = this.pickSpawn(p.id, used);
     if (used) used.push(idx);
+    if (p.nextLo) this.applyLoadout(p, p.nextLo);
     p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null;
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
-    this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0 });
+    this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0, mh: p.maxHp, lo: p.lo });
   }
 
   // 그 사람이 총을 쏘면 부활 보호가 바로 풀림
@@ -128,18 +147,21 @@ export class HostMatch {
     const A = this.players.get(shooterId), V = this.players.get(hit && hit.v);
     const def = hit && WEAPONS[hit.w];
     if (!A || !V || !def || A === V) { this.rejected.other++; return false; }
+    if (!slotsOf(A.lo).includes(hit.w)) { this.rejected.weapon = (this.rejected.weapon || 0) + 1; return false; }
     if (this.phase !== 'play') { this.rejected.phase++; return false; }
     if (!A.alive || !V.alive) { this.rejected.dead++; return false; }
     if (V.protectUntil > this.now()) { this.rejected.protect++; return false; }
     const dist = Number(hit.dist);
-    if (!(dist >= 0) || dist > (def.range || 300)) { this.rejected.range++; return false; }
+    if (!(dist >= 0) || dist > (def.melee ? def.range + 0.6 : def.range || 300)) { this.rejected.range++; return false; }
     // 연사 간격 검사 (같은 발사 번호의 여러 명중 = 산탄은 허용)
     const s = hit.s | 0, t = Number(hit.t) || 0;
     if (s !== A.lastShot) {
       const minGap = (60000 / def.rpm) * 0.9;
       if (A.lastShot >= 0 && t - A.lastShotT < minGap) { this.rejected.rate++; return false; }
-      A.lastShot = s; A.lastShotT = t;
+      A.lastShot = s; A.lastShotT = t; A.shotHits = 0;
     }
+    // 산탄: 한 발에 맞을 수 있는 알 수는 pellets 까지
+    if (++A.shotHits > def.pellets) { this.rejected.rate++; return false; }
     const head = hit.part === 'head';
     const dmg = Math.round((head ? def.head : def.body) * falloffMul(def, dist));
     if (head) A.h++;

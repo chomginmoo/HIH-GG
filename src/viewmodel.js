@@ -3,10 +3,27 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { muzzleFlashTexture } from './textures.js';
 
-const HIP = { x: 0.15, y: -0.155, z: -0.36, rx: 0.0, ry: 0.06, rz: 0 };
-const ADS = { x: 0, y: -0.097, z: -0.31, rx: 0.02, ry: 0, rz: 0 };
-const SPRINT = { x: 0.1, y: -0.2, z: -0.33, rx: -0.3, ry: 0.75, rz: 0.3 };
 const SCALE = 0.6;
+// 모델 원점 = 손잡이 윗부분. 개머리판 길이(max z)와 가늠쇠 높이(sight)로 총마다 자세를 정한다.
+function posesFor(ex, kind) {
+  const back = (ex.max ? ex.max[2] : 0.2) * SCALE;
+  const sight = (ex.sight || 0.06) * SCALE;
+  if (kind === 'knife') {
+    return {
+      hip: { x: 0.15, y: -0.15, z: -0.27, rx: 0.35, ry: 0.35, rz: -0.25 },
+      ads: { x: 0.15, y: -0.15, z: -0.27, rx: 0.35, ry: 0.35, rz: -0.25 },
+      sprint: { x: 0.12, y: -0.19, z: -0.25, rx: 0.1, ry: 0.6, rz: -0.1 },
+    };
+  }
+  const pistol = kind === 'pistol';
+  return {
+    hip: { x: pistol ? 0.13 : 0.15, y: pistol ? -0.13 : -0.125, z: Math.min(pistol ? -0.27 : -0.24, -0.09 - back), rx: 0, ry: pistol ? 0.03 : 0.06, rz: 0 },
+    ads: { x: 0, y: -sight - 0.012, z: Math.min(pistol ? -0.25 : -0.21, -0.05 - back), rx: 0.015, ry: 0, rz: 0 },
+    sprint: pistol
+      ? { x: 0.1, y: -0.2, z: -0.25, rx: 0.55, ry: 0.15, rz: 0.1 }
+      : { x: 0.1, y: -0.15, z: Math.min(-0.22, -0.08 - back), rx: -0.3, ry: 0.75, rz: 0.3 },
+  };
+}
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -24,6 +41,9 @@ export class ViewModel {
     this.root.add(this.kick);
     this.scene.add(this.root);
     this.model = null;
+    this.cache = new Map();
+    this.poses = posesFor({}, 'rifle');
+    this.swingT = -1;
     this.muzzle = new THREE.Object3D();
     this.kick.add(this.muzzle);
 
@@ -41,24 +61,44 @@ export class ViewModel {
     this.light = 1;
   }
 
-  async load(url) {
-    const gltf = await new GLTFLoader().loadAsync(url);
-    const model = gltf.scene;
-    let muzzle = [0, 0, -0.44];
-    model.traverse((o) => {
-      if (o.userData && o.userData.muzzle) muzzle = o.userData.muzzle;
-      if (o.isMesh) {
-        const c = o.material.color.clone().multiplyScalar(2.4);
-        o.material = new THREE.MeshLambertMaterial({ color: c });
-      }
-    });
+  // 모델을 읽어 두기만 (처음 바꿀 때 멈칫하지 않게)
+  preload(url) {
+    if (!this.cache.has(url)) {
+      this.cache.set(url, new GLTFLoader().loadAsync(url).then((gltf) => {
+        const model = gltf.scene;
+        let ex = {};
+        model.traverse((o) => {
+          if (o.userData && o.userData.muzzle) ex = o.userData;
+          if (o.isMesh) {
+            const c = o.material.color.clone().multiplyScalar(2.4);
+            o.material = new THREE.MeshLambertMaterial({ color: c });
+          }
+        });
+        model.scale.setScalar(SCALE);
+        return { model, ex };
+      }));
+    }
+    return this.cache.get(url);
+  }
+
+  // def: weapons.js 의 무기. 꺼내는 동작은 def.draw 초 동안
+  async setWeapon(def) {
+    this.want = def;
+    const { model, ex } = await this.preload(def.model);
+    if (this.want !== def) return; // 기다리는 사이 다른 무기로 바뀜
     if (this.model) this.kick.remove(this.model);
-    model.scale.setScalar(SCALE);
     this.model = model;
     this.kick.add(model);
-    this.muzzle.position.set(muzzle[0] * SCALE, muzzle[1] * SCALE, muzzle[2] * SCALE - 0.015);
+    this.poses = posesFor(ex, def.melee ? 'knife' : def.kind);
+    const m = ex.muzzle || [0, 0, -0.44];
+    this.muzzle.position.set(m[0] * SCALE, m[1] * SCALE, m[2] * SCALE - 0.015);
+    this.drawTime = def.draw || 0.35;
     this.equipT = 0;
+    this.swingT = -1;
   }
+  load(url) { return this.setWeapon({ model: url, kind: 'rifle', draw: 0.35 }); }
+
+  swing() { this.swingT = 0; }
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
 
@@ -83,7 +123,8 @@ export class ViewModel {
   // st: {ads 0~1, sprint, speed(0~1), onGround, crouch, reload(-1 또는 0~1), dx, dy, landDip, dt}
   update(st) {
     const dt = st.dt;
-    this.equipT = Math.min(1, this.equipT + dt / 0.35);
+    this.equipT = Math.min(1, this.equipT + dt / (this.drawTime || 0.35));
+    if (this.model) this.model.visible = !st.hide;
     this.sprintT += ((st.sprint ? 1 : 0) - this.sprintT) * (1 - Math.exp(-10 * dt));
     const a = st.ads, s = this.sprintT * (1 - a);
 
@@ -117,21 +158,38 @@ export class ViewModel {
       ry += Math.exp(-(((p - 0.56) / 0.035) ** 2)) * 0.018; // 탄창 끼우는 순간 툭
       ry -= Math.exp(-(((p - 0.25) / 0.04) ** 2)) * 0.01;
     }
+    // 산탄총 한 발씩: 총을 옆으로 눕힌 채 한 발마다 툭
+    if (st.shell >= 0) {
+      rz = 0.5; rx = -0.08; ry2 = -0.02;
+      ry += Math.exp(-(((st.shell - 0.6) / 0.08) ** 2)) * 0.012;
+    }
+    // 칼 휘두르기: 오른쪽 위에서 왼쪽 아래로
+    let swx = 0, swz = 0, swry = 0, swrx = 0;
+    if (this.swingT >= 0) {
+      this.swingT += dt / 0.32;
+      const u = this.swingT;
+      if (u >= 1) this.swingT = -1;
+      else {
+        const hit = smooth(0, 0.35, u) * (1 - smooth(0.45, 1, u));
+        swx = -0.16 * hit; swz = -0.07 * hit; swry = 0.95 * hit; swrx = -0.35 * hit;
+        ry2 += 0.03 * Math.sin(u * Math.PI);
+      }
+    }
 
     const crouchK = st.crouch ? 1 : 0;
     const P = {};
     for (const key of ['x', 'y', 'z', 'rx', 'ry', 'rz']) {
-      let v = lerp(HIP[key], ADS[key], a);
-      v = lerp(v, SPRINT[key], s);
+      let v = lerp(this.poses.hip[key], this.poses.ads[key], a);
+      v = lerp(v, this.poses.sprint[key], s);
       P[key] = v;
     }
     const eq = 1 - smooth(0, 1, this.equipT);
     this.root.position.set(
-      P.x + bx + sw.x - crouchK * 0.01 * (1 - a),
+      P.x + bx + sw.x + swx - crouchK * 0.01 * (1 - a),
       P.y + by + sw.y + idle + ry2 + ry - eq * 0.25 - st.landDip * 0.4,
-      P.z,
+      P.z + swz,
     );
-    this.root.rotation.set(P.rx + rx - eq * 0.6 + sw.y * 0.8, P.ry + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
+    this.root.rotation.set(P.rx + rx + swrx - eq * 0.6 + sw.y * 0.8, P.ry + swry + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
     this.kick.position.set(0, this.kr * 0.12, this.kz * (1 - a * 0.4));
     this.kick.rotation.set(this.kr * (1 - a * 0.6), 0, this.kroll);
 

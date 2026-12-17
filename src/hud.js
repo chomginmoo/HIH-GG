@@ -27,7 +27,22 @@ export class Hud {
   setFps(n) { this.set('fps', this.el.fps, `FPS ${n}`); }
   setPing(t) { this.set('ping', this.el.ping, t); }
   setWeapon(name, cls) { this.el.weaponName.textContent = name; this.el.className.textContent = cls; }
+  // 무기 칸 (1 주무기 · 2 보조 · 3 칼)
+  setSlots(names, cur) {
+    const html = names.map((n, i) => `<div class="${i === cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${n.replace(/[&<>]/g, '')}</div>`).join('');
+    if (this.last.slots !== html) { this.last.slots = html; $('slots').innerHTML = html; }
+  }
+  setScope(on) {
+    if (this.last.scope === on) return;
+    this.last.scope = on;
+    $('scope').classList.toggle('hidden', !on);
+    this.el.cross.style.visibility = on ? 'hidden' : '';
+  }
+  // a < 0 = 칼 (탄약 없음)
   setAmmo(a, mag) {
+    const knife = a < 0;
+    if (this.last.knife !== knife) { this.last.knife = knife; document.querySelector('.ammoRow').style.visibility = knife ? 'hidden' : ''; }
+    if (knife) return;
     this.set('ammo', this.el.ammo, String(a));
     const low = a <= Math.ceil(mag * 0.2);
     if (this.last.low !== low) { this.last.low = low; this.el.ammo.classList.toggle('low', low); }

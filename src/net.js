@@ -119,7 +119,8 @@ export class Net {
       p.hello = {
         nick: String(data.nick || '플레이어').slice(0, 10),
         skin: (data.skin | 0) % 8,
-        gun: String(data.gun || ''),
+        gun: String(data.gun || '').slice(0, 24),
+        lo: data.lo && typeof data.lo === 'object' ? { c: String(data.lo.c || '').slice(0, 12), p: String(data.lo.p || '').slice(0, 24), s: String(data.lo.s || '').slice(0, 24) } : null,
         joinedAt: Number(data.joinedAt) || 0,
         host: data.host === true,
       };

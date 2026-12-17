@@ -55,6 +55,16 @@ function tone(t, dur, { freq = 440, to = null, type = 'sine', gain = 0.3, attack
   o.start(t); o.stop(t + dur + 0.05);
 }
 
+// 발사음 공용 틀. pitch: 높을수록 가볍게, len: 꼬리 길이, body: 저음 세기, tail: 울림 길이
+function shot(pitch, len, body, tail) {
+  const t = ctx.currentTime, p = pitch * (0.94 + Math.random() * 0.12);
+  noise(t, 0.08 * len, { type: 'highpass', freq: 1800 * p, gain: 0.5, decay: 0.065 * len });
+  const g = noise(t, 0.2 * len + tail * 0.3, { type: 'lowpass', freq: 2600 * p, q: 0.7, gain: 0.85, decay: 0.18 * len + tail * 0.3, sweep: 0.25 });
+  if (bus === master) g.connect(verb);
+  tone(t, 0.13 * len, { freq: 150 * p, to: 46, type: 'triangle', gain: 0.85 * body });
+  tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
+}
+
 const SND = {
   // 소총 발사: 날카로운 잡음 + 낮은 쿵 + 울림
   rifle() {
@@ -65,6 +75,42 @@ const SND = {
     tone(t, 0.14, { freq: 150 * p, to: 48, type: 'triangle', gain: 0.9 });
     tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
   },
+  // 총마다 다른 발사음: 높이(p)·길이·저음 세기를 바꾼 같은 틀
+  smg() { shot(1.25, 0.6, 0.55, 0.14); },
+  heavy() { shot(0.85, 1.1, 1.0, 0.24); },
+  sniper() { shot(0.7, 1.5, 1.3, 0.5); },
+  pistol() { shot(1.35, 0.55, 0.5, 0.12); },
+  revolver() { shot(0.9, 1.2, 1.05, 0.3); },
+  shotgun() {
+    const t = ctx.currentTime, p = 0.92 + Math.random() * 0.1;
+    const g = noise(t, 0.4, { type: 'lowpass', freq: 1500 * p, q: 0.6, gain: 1.1, decay: 0.36, sweep: 0.2 });
+    if (bus === master) g.connect(verb);
+    noise(t, 0.12, { type: 'highpass', freq: 1200, gain: 0.5, decay: 0.1 });
+    tone(t, 0.25, { freq: 110 * p, to: 38, type: 'triangle', gain: 1.0 });
+  },
+  // 칼 휘두르기 "휙"
+  swing() { const t = ctx.currentTime; noise(t, 0.16, { type: 'bandpass', freq: 1400, q: 1.2, gain: 0.3, attack: 0.04, decay: 0.15, sweep: 2.2 }); },
+  // 산탄 한 발 넣기
+  shell() {
+    const t = ctx.currentTime;
+    noise(t, 0.04, { type: 'bandpass', freq: 1800, q: 3, gain: 0.35, decay: 0.035 });
+    tone(t + 0.02, 0.05, { freq: 600, to: 450, type: 'square', gain: 0.04 });
+  },
+  // 펌프 "철컥"
+  pump() {
+    const t = ctx.currentTime;
+    noise(t, 0.07, { type: 'bandpass', freq: 1300, q: 2, gain: 0.45, decay: 0.06 });
+    noise(t + 0.16, 0.07, { type: 'bandpass', freq: 2200, q: 3, gain: 0.55, decay: 0.06 });
+    tone(t + 0.16, 0.06, { freq: 500, type: 'square', gain: 0.05 });
+  },
+  // 권총 슬라이드·장전 손잡이 "착"
+  slide() {
+    const t = ctx.currentTime;
+    noise(t, 0.05, { type: 'bandpass', freq: 3000, q: 3, gain: 0.45, decay: 0.04 });
+    tone(t, 0.04, { freq: 1300, type: 'square', gain: 0.04 });
+  },
+  // 무기 꺼내기 "스륵"
+  draw() { const t = ctx.currentTime; noise(t, 0.12, { type: 'bandpass', freq: 2600, q: 2, gain: 0.16, attack: 0.02, decay: 0.11 }); },
   emptyClick() {
     const t = ctx.currentTime;
     noise(t, 0.03, { type: 'bandpass', freq: 3500, q: 4, gain: 0.35, decay: 0.025 });

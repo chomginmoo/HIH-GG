@@ -1,0 +1,23 @@
+{
+  "_설명": "총 모델 목록. grip = 손잡이 위치(뒤끝 0, 총구 1). scale 생략 시 기본 배율(AK 표준형 0.88m 기준).",
+  "scale": 0.1624,
+  "guns": {
+    "AssaultRifle_2": { "grip": 0.30 },
+    "AssaultRifle2_2": { "grip": 0.34 },
+    "AssaultRifle2_3": { "grip": 0.11 },
+    "SubmachineGun_5": { "grip": 0.37 },
+    "SubmachineGun_4": { "grip": 0.15 },
+    "Bullpup_1": { "grip": 0.49 },
+    "Bullpup_3": { "grip": 0.40 },
+    "SniperRifle_1": { "grip": 0.28 },
+    "SniperRifle_3": { "grip": 0.28 },
+    "SniperRifle_4": { "grip": 0.27 },
+    "Shotgun_1": { "grip": 0.28 },
+    "Shotgun_4": { "grip": 0.28 },
+    "Shotgun_SawedOff": { "grip": 0.18 },
+    "Pistol_1": { "grip": 0.22 },
+    "Pistol_6": { "grip": 0.20 },
+    "Revolver_3": { "grip": 0.16 },
+    "Knife": { "src": "Accessories/Bayonet", "grip": 0.18, "scale": 0.26 }
+  }
+}

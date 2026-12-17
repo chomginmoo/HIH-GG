@@ -159,38 +159,60 @@ export class RemotePlayer {
     neck.add(head);
     // 조준 묶음: 어깨 높이를 축으로 위아래로 돈다 (팔 + 총)
     const aim = new THREE.Group(); aim.position.y = 0.55; upper.add(aim);
-    const gunMount = new THREE.Group(); gunMount.position.set(0.1, -0.1, -0.33); aim.add(gunMount);
-    const placeholder = box(0.07, 0.12, 0.7, M.boots, [0, 0, -0.1]);
-    gunMount.add(placeholder);
-    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, 0.03, -0.45); gunMount.add(this.muzzle);
-    if (gunUrl) {
-      loadGun(gunUrl).then((src) => {
-        if (!src || this.disposed) return;
-        const g = src.clone(true);
-        g.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.userData && o.userData.muzzle) this.muzzle.position.fromArray(o.userData.muzzle).multiplyScalar(1.1).y -= 0.03; });
-        g.position.y = -0.03; g.scale.setScalar(1.1);
-        gunMount.remove(placeholder); gunMount.add(g);
-      });
-    }
+    // 총: 모델 원점(손잡이 윗부분)이 오른손에 오도록
+    const gunMount = new THREE.Group(); gunMount.position.set(0.12, -0.09, -0.3); aim.add(gunMount);
+    this.placeholder = box(0.07, 0.12, 0.7, M.boots, [0, 0, -0.3]);
+    gunMount.add(this.placeholder);
+    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, 0.03, -0.65); gunMount.add(this.muzzle);
+    this.aimGroup = aim;
     // 팔: 어깨에서 손잡이/앞손잡이까지 이어지도록 방향과 길이를 맞춘다
-    const arm = (from, to) => {
-      const piv = new THREE.Group(); piv.position.fromArray(from); aim.add(piv);
-      const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-      const sleeve = box(0.15, 0.15, len * 0.55, M.sleeve, [0, 0, -len * 0.275]);
-      const hand = box(0.13, 0.13, len * 0.45 + 0.05, M.skin, [0, 0, -len * 0.55 - (len * 0.45) / 2 + 0.02]);
-      piv.add(sleeve, hand);
-      // -Z 로 뻗은 팔을 목표 쪽으로 돌린다
-      const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
-      piv.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
-      return piv;
-    };
-    this.armR = arm([0.32, 0.02, 0], [0.12, -0.1, -0.3]);
-    this.armL = arm([-0.32, 0.02, 0], [0.07, -0.06, -0.56]);
-
+    this.armR = this.makeArm([0.32, 0.02, 0], [0.12, -0.1, -0.3]);
+    this.armL = this.makeArm([-0.32, 0.02, 0], [0.07, -0.06, -0.56]);
+    this.gunMount = gunMount;
+    if (gunUrl) this.setGun(gunUrl);
     root.traverse((o) => { if (o.isMesh) o.userData.player = this; });
-    this.root = root; this.body = body; this.hips = hips; this.upper = upper; this.neck = neck; this.aim = aim; this.gunMount = gunMount;
+    this.root = root; this.body = body; this.hips = hips; this.upper = upper; this.neck = neck; this.aim = aim;
     root.visible = false;
     this.scene.add(root);
+  }
+
+  makeArm(from, to) {
+    const M = this.mats;
+    const piv = new THREE.Group(); piv.position.fromArray(from); this.aimGroup.add(piv);
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const sleeve = box(0.15, 0.15, len * 0.55, M.sleeve, [0, 0, -len * 0.275]);
+    const hand = box(0.13, 0.13, len * 0.45 + 0.05, M.skin, [0, 0, -len * 0.55 - (len * 0.45) / 2 + 0.02]);
+    piv.add(sleeve, hand);
+    // -Z 로 뻗은 팔을 목표 쪽으로 돌린다
+    const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
+    piv.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    return piv;
+  }
+
+  // 들고 있는 무기 바꾸기 (url = 모델 파일)
+  setGun(url) {
+    if (!url || url === this.gunUrl) return;
+    this.gunUrl = url;
+    loadGun(url).then((src) => {
+      if (!src || this.disposed || this.gunUrl !== url) return;
+      const g = src.clone(true);
+      let ex = {};
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.userData && o.userData.muzzle) ex = o.userData; });
+      const m = ex.muzzle || [0, 0.03, -0.6];
+      this.muzzle.position.set(m[0], m[1], m[2]);
+      if (this.gun) this.gunMount.remove(this.gun);
+      if (this.placeholder) { this.gunMount.remove(this.placeholder); this.placeholder = null; }
+      this.gun = g;
+      this.gunMount.add(g);
+      // 왼손: 긴 총은 앞쪽(총열 40% 지점), 권총은 오른손 옆, 칼은 내림
+      const len = -m[2];
+      const knife = /Knife/.test(url);
+      const to = knife ? [-0.22, -0.4, -0.12] : len < 0.36 ? [0.06, -0.12, -0.32] : [0.08, -0.09 + m[1] * 0.3, -0.3 - len * 0.42];
+      this.aimGroup.remove(this.armL);
+      this.armL.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      this.armL = this.makeArm([-0.32, 0.02, 0], to);
+      this.armL.traverse((o) => { if (o.isMesh) o.userData.player = this; });
+    });
   }
 
   get crouching() { return (this.flags & 2) !== 0; }
@@ -331,8 +353,8 @@ export class RemotePlayer {
     this.neck.rotation.y = -this.upper.rotation.y;
 
     // 총구 반동
-    if (this.flashT > 0) { this.flashT -= dt; this.gunMount.position.z = -0.33 + Math.max(0, this.flashT) * 0.6; }
-    else this.gunMount.position.z = -0.33;
+    if (this.flashT > 0) { this.flashT -= dt; this.gunMount.position.z = -0.3 + Math.max(0, this.flashT) * 0.6; }
+    else this.gunMount.position.z = -0.3;
   }
 
   fired() { this.flashT = 0.05; }
