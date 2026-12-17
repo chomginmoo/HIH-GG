@@ -32,6 +32,8 @@ export class Rockets {
 
   // o: 출발점(눈 위치), d: 방향(단위), from: 보이는 출발점(총구). 처음 0.2초 동안 총구에서 실제 경로로 합쳐짐
   spawn({ o, d, from, def, owner, mine, seq, t }) {
+    // 한꺼번에 너무 많으면 가장 오래된 것부터 지움 (성능 보호)
+    if (this.list.length >= 24) this.remove(0);
     const mesh = this.pool.pop() || rocketMesh();
     mesh.visible = true;
     this.scene.add(mesh);

@@ -422,7 +422,8 @@ function makeNet() {
   return new Net({
     onPeer: (id, hello) => {
       addRemote(id, hello);
-      if (hello.host) hostId = id;
+      // 방장은 처음 정해진 한 명만 인정 (다른 사람이 방장인 척 못 하게)
+      if (hello.host && !isHost && !hostId) hostId = id;
       if (isHost && host) { host.addPlayer(id, hello.nick, hello.lo); peerLo.set(id, JSON.stringify(hello.lo)); }
       hud.sysMessage(`${hello.nick}님이 들어왔어요`);
       if (state === 'play') audio.play('countdown');
@@ -434,7 +435,7 @@ function makeNet() {
       const r = remotes.get(id);
       if (r && (r.skin !== hello.skin || r.nick !== hello.nick)) { removeRemote(id); addRemote(id, hello, r); }
       else if (r) r.setGun(gunUrlOf(hello.gun));
-      if (hello.host) hostId = id;
+      if (hello.host && !isHost && !hostId) hostId = id;
       if (isHost && host) {
         host.setNick(id, hello.nick);
         const l = JSON.stringify(hello.lo);
@@ -881,7 +882,7 @@ function remoteShot(id, d) {
   if (!r || !r.seen || state !== 'play') return;
   const e = Array.isArray(d.e) && d.e.length === 3 && d.e.every(Number.isFinite) ? d.e : null;
   if (!e) return;
-  const def = WEAPONS[d.w] || WEAPONS.AssaultRifle_2;
+  const def = (typeof d.w === 'string' && Object.hasOwn(WEAPONS, d.w) && WEAPONS[d.w]) || WEAPONS.AssaultRifle_2;
   const m = r.muzzleWorld(tmpV);
   const dist = camera.position.distanceTo(m);
   audio.playAt(def.sound, dist, panOf(m.x, m.z));
@@ -890,6 +891,10 @@ function remoteShot(id, d) {
   if (d.k === 'rocket') {
     const dir = Array.isArray(d.d) && d.d.length === 3 && d.d.every(Number.isFinite) ? d.d : null;
     if (!dir || !def.rocket) return;
+    // 연사 속도보다 빨리 오는 로켓은 무시 (도배 방지)
+    const now = performance.now();
+    if (now - (r.lastRocket || 0) < 60000 / def.rpm * 0.7) return;
+    r.lastRocket = now;
     const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     rockets.spawn({ o: e, d: dir.map((x) => x / l), from: [m.x, m.y, m.z], def, owner: id, mine: false });
     fx.flash([m.x, m.y, m.z]);
