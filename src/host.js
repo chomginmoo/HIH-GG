@@ -210,7 +210,7 @@ export class HostMatch {
     return true;
   }
 
-  // 바주카포: part 'direct'(직격) | 'splash'(폭발, r = 폭발 중심에서 몸까지 거리). 쏜 사람 자신도 맞음.
+  // 무반동포: part 'direct'(직격) | 'splash'(폭발, r = 폭발 중심에서 몸까지 거리). 쏜 사람 자신도 맞음.
   // 로켓이 날아가는 동안 쏜 사람이 죽어도 폭발은 그대로 들어감
   onRocketHit(A, V, def, hit) {
     const R = def.rocket;

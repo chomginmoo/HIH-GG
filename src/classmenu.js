@@ -67,7 +67,9 @@ export class ClassMenu {
     this.open_ = true;
     this.initView();
     this.render();
-    const loop = () => { if (!this.open_) return; this.draw(); requestAnimationFrame(loop); };
+    // 빨리 닫았다 열어도 그리기 반복이 두 개로 늘지 않게
+    const id = (this.loopId = (this.loopId || 0) + 1);
+    const loop = () => { if (!this.open_ || this.loopId !== id) return; this.draw(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 

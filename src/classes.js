@@ -3,7 +3,7 @@ import { SECONDARIES, KNIFE } from './weapons.js';
 export const CLASSES = {
   assault: { name: '돌격병', hp: 100, speed: 1.0, desc: '돌격소총. 거리 가리지 않는 만능형', primary: ['AssaultRifle_2', 'AssaultRifle2_2', 'AssaultRifle2_3'] },
   breacher: { name: '돌파병', hp: 90, speed: 1.1, desc: '기관단총. 빠르게 파고드는 근거리형', primary: ['SubmachineGun_5', 'SubmachineGun_4'] },
-  heavy: { name: '중화기병', hp: 150, speed: 0.85, desc: '기관총·바주카포. 느리지만 오래 버팀', primary: ['Bullpup_1', 'Bullpup_3', 'Bazooka'] },
+  heavy: { name: '중화기병', hp: 150, speed: 0.85, desc: '기관총·무반동포. 느리지만 오래 버팀', primary: ['Bullpup_1', 'Bullpup_3', 'Bazooka'] },
   sniper: { name: '저격수', hp: 90, speed: 1.0, desc: '저격총. 멀리서 한두 방', primary: ['SniperRifle_1', 'SniperRifle_3', 'SniperRifle_4'] },
   melee: { name: '근접전병', hp: 100, speed: 1.05, desc: '산탄총. 가까이서 한두 방', primary: ['Shotgun_1', 'Shotgun_4', 'Shotgun_SawedOff'] },
 };
