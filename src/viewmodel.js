@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { muzzleFlashTexture } from './textures.js';
 import { reloadStyle, reloadPose } from './reloadanim.js';
+import { swingPose, SWING_TIME, STRIKE } from './knifeanim.js';
 
 const SCALE = 0.6;
 // 모델 원점 = 손잡이 윗부분. 개머리판 길이(max z)와 가늠쇠 높이(sight)로 총마다 자세를 정한다.
@@ -71,6 +72,26 @@ export class ViewModel {
     this.rstyle = 'mag';
     this.rp = reloadPose('none', 0);   // 지금 재장전 자세 (부드럽게 따라감)
     this.rt = reloadPose('none', 0);
+    this.swingSide = 1; this.swingHit = false;
+    this.sw6 = {};
+    this.makeTrail();
+  }
+
+  // 칼자국 잔상: 칼끝과 칼날 가운데가 지나간 길을 띠로 그림 (베는 순간에만)
+  makeTrail() {
+    const N = this.trailN = 18;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 2 * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array((N + 1) * 2 * 4), 4));
+    const idx = [];
+    for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setIndex(idx);
+    this.trail = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.trail.frustumCulled = false;
+    this.trail.visible = false;
+    this.scene.add(this.trail);
+    this.ghost = new THREE.Object3D();
+    this.tipL = new THREE.Vector3(); this.midL = new THREE.Vector3(); this.tv = new THREE.Vector3();
   }
 
   // 모델을 읽어 두기만 (처음 바꿀 때 멈칫하지 않게)
@@ -102,16 +123,23 @@ export class ViewModel {
     this.model = model;
     this.kick.add(model);
     this.poses = posesFor(ex, def.melee ? 'knife' : def.rocket ? 'rocket' : def.kind);
+    this.melee = !!def.melee;
+    // 칼끝·칼날 가운데 (모델 좌표 × 크기)
+    const tipZ = (ex.muzzle ? ex.muzzle[2] : -0.25) * SCALE;
+    this.tipL.set(0, (ex.muzzle ? ex.muzzle[1] : 0.02) * SCALE, tipZ);
+    this.midL.set(0, 0.012 * SCALE, tipZ * 0.42);
     const m = ex.muzzle || [0, 0, -0.44];
     this.muzzle.position.set(m[0] * SCALE, m[1] * SCALE, m[2] * SCALE - 0.015);
     this.drawTime = def.draw || 0.35;
     this.rstyle = reloadStyle(def);
     this.equipT = 0;
     this.swingT = -1;
+    this.trail.visible = false;
   }
   load(url) { return this.setWeapon({ model: url, kind: 'rifle', draw: 0.35 }); }
 
-  swing() { this.swingT = 0; }
+  // side: 1 오른쪽→왼쪽, -1 되돌려 베기. hit: 무언가 벴음 (따라가는 동작이 짧고 손이 떨림)
+  swing(side = 1, hit = false) { this.swingT = 0; this.swingSide = side; this.swingHit = hit; }
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
 
@@ -133,6 +161,32 @@ export class ViewModel {
     this.muzzle.getWorldPosition(p);
     p.project(this.camera);
     return out.set(p.x, p.y);
+  }
+
+  // 잔상: 지금(u)부터 조금 전까지의 칼 자세를 여러 번 계산해 칼끝이 지난 곡선을 만듦 (프레임이 낮아도 매끄럽게)
+  updateTrail(u, hide) {
+    const on = this.melee && !hide && u > STRIKE[0] && u < STRIKE[1] + 0.12;
+    this.trail.visible = on;
+    if (!on) return;
+    const N = this.trailN, B = this.base, G = this.ghost, W = {};
+    const head = Math.min(u, STRIKE[1]), tail = Math.max(STRIKE[0], u - 0.17);
+    if (head <= tail) { this.trail.visible = false; return; }
+    const pos = this.trail.geometry.attributes.position, col = this.trail.geometry.attributes.color;
+    // 끝날 무렵 전체가 옅어짐
+    const fade = 1 - smooth(STRIKE[1] - 0.06, STRIKE[1] + 0.12, u);
+    for (let i = 0; i <= N; i++) {
+      const f = i / N;                 // 0 = 오래된 쪽, 1 = 칼 쪽
+      swingPose(tail + (head - tail) * f, this.swingSide, this.swingHit, W);
+      G.position.set(B.x + W.x, B.y + W.y, B.z + W.z);
+      G.rotation.set(B.rx + W.rx, B.ry + W.ry, B.rz + W.rz);
+      G.updateMatrix();
+      this.tv.copy(this.tipL).applyMatrix4(G.matrix); pos.setXYZ(i * 2, this.tv.x, this.tv.y, this.tv.z);
+      this.tv.copy(this.midL).applyMatrix4(G.matrix); pos.setXYZ(i * 2 + 1, this.tv.x, this.tv.y, this.tv.z);
+      const al = Math.pow(f, 1.6) * 0.65 * fade;
+      col.setXYZW(i * 2, 0.92, 0.96, 1, al);
+      col.setXYZW(i * 2 + 1, 0.8, 0.88, 1, al * 0.3);
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
   }
 
   // st: {ads 0~1, sprint, speed(0~1), onGround, crouch, reload(-1 또는 0~1), dx, dy, landDip, dt}
@@ -170,19 +224,19 @@ export class ViewModel {
     for (const key of ['roll', 'pitch', 'yaw', 'x', 'y', 'z']) this.rp[key] += (T[key] - this.rp[key]) * rk;
     const R = this.rp;
     const rz = R.roll, rx = R.pitch;
-    let ry = R.y, ry2 = 0;
-    // 칼 휘두르기: 오른쪽 위에서 왼쪽 아래로
-    let swx = 0, swz = 0, swry = 0, swrx = 0;
+    const ry = R.y, ry2 = 0;
+    // 칼 휘두르기 (knifeanim.js): 들어 올림 → 벰 → 따라감 → 제자리
+    const W = this.sw6;
+    let u = -1;
     if (this.swingT >= 0) {
-      this.swingT += dt / 0.32;
-      const u = this.swingT;
+      this.swingT += dt / SWING_TIME;
+      u = this.swingT;
       if (u >= 1) this.swingT = -1;
-      else {
-        const hit = smooth(0, 0.35, u) * (1 - smooth(0.45, 1, u));
-        swx = -0.16 * hit; swz = -0.07 * hit; swry = 0.95 * hit; swrx = -0.35 * hit;
-        ry2 += 0.03 * Math.sin(u * Math.PI);
-      }
     }
+    swingPose(u, this.swingSide, this.swingHit, W);
+    // 벴을 때: 칼이 걸리는 순간 손이 살짝 떨림
+    let jit = 0;
+    if (this.swingHit && u > 0.36 && u < 0.5) jit = (Math.random() - 0.5) * 0.008;
 
     const crouchK = st.crouch ? 1 : 0;
     const P = {};
@@ -192,12 +246,17 @@ export class ViewModel {
       P[key] = v;
     }
     const eq = 1 - smooth(0, 1, this.equipT);
-    this.root.position.set(
-      P.x + bx + sw.x + swx + R.x - crouchK * 0.01 * (1 - a),
-      P.y + by + sw.y + idle + ry2 + ry - eq * 0.25 - st.landDip * 0.4,
-      P.z + swz + R.z,
-    );
-    this.root.rotation.set(P.rx + rx + swrx - eq * 0.6 + sw.y * 0.8, P.ry + swry + R.yaw + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
+    // 휘두르기를 뺀 바탕 자세 (잔상 계산에도 씀)
+    const B = this.base || (this.base = {});
+    B.x = P.x + bx + sw.x + R.x - crouchK * 0.01 * (1 - a) + jit;
+    B.y = P.y + by + sw.y + idle + ry2 + ry - eq * 0.25 - st.landDip * 0.4 + jit;
+    B.z = P.z + R.z;
+    B.rx = P.rx + rx - eq * 0.6 + sw.y * 0.8;
+    B.ry = P.ry + R.yaw + sw.x * 1.2;
+    B.rz = P.rz + rz + crouchK * 0.04 * (1 - a) + jit * 4;
+    this.root.position.set(B.x + W.x, B.y + W.y, B.z + W.z);
+    this.root.rotation.set(B.rx + W.rx, B.ry + W.ry, B.rz + W.rz);
+    this.updateTrail(u, st.hide);
     this.kick.position.set(0, this.kr * 0.12, this.kz * (1 - a * 0.4));
     this.kick.rotation.set(this.kr * (1 - a * 0.6), 0, this.kroll);
 

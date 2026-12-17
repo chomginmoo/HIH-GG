@@ -886,7 +886,7 @@ function remoteShot(id, d) {
   const m = r.muzzleWorld(tmpV);
   const dist = camera.position.distanceTo(m);
   audio.playAt(def.sound, dist, panOf(m.x, m.z));
-  if (d.k === 'melee') return;
+  if (d.k === 'melee') { r.swing(d.sd === -1 ? -1 : 1); return; }
   r.fired();
   if (d.k === 'rocket') {
     const dir = Array.isArray(d.d) && d.d.length === 3 && d.d.every(Number.isFinite) ? d.d : null;
@@ -1528,14 +1528,20 @@ function onRocketBoom(rk, pt, normal, direct, water) {
 }
 
 // 칼: 앞 2.4m 안을 벤다
+let swingSide = -1, lastSwingAt = -10;
 function swing(now) {
   stats.shots++;
   const [f, rt, up] = aimVectors();
   const o = [camera.position.x, camera.position.y, camera.position.z];
   const tg = mode === 'room' ? [...remotes.values()].filter((r) => !ally(r.id)) : targets;
   const res = traceMelee(world, tg, o, f, rt, up, gunDef);
-  netShot({ e: r3(res.point || [o[0] + f[0] * 2, o[1] + f[1] * 2, o[2] + f[2] * 2]), k: 'melee' });
-  vm.swing();
+  // 이어서 휘두르면 오른쪽→왼쪽, 왼쪽→오른쪽 번갈아 (잠깐 쉬었으면 다시 오른쪽부터)
+  swingSide = now - lastSwingAt < 0.8 ? -swingSide : 1;
+  lastSwingAt = now;
+  netShot({ e: r3(res.point || [o[0] + f[0] * 2, o[1] + f[1] * 2, o[2] + f[2] * 2]), k: 'melee', sd: swingSide });
+  vm.swing(swingSide, res.kind === 'target');
+  // 휘두르는 쪽으로 고개가 살짝 따라감
+  camFx.hitRoll += swingSide * 0.7 * DEG;
   audio.play('swing');
   const agg = { map: new Map(), impact: false };
   if (res.kind === 'world') { fx.burst(res.point, res.normal, res.sound, 3); audio.playImpact(res.sound, res.dist); }

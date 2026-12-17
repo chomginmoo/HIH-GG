@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BODY } from './config.js';
 import { WEAPONS } from './weapons.js';
 import { reloadStyle, reloadPose } from './reloadanim.js';
+import { swingPose, SWING_TIME } from './knifeanim.js';
 
 export const INTERP_DELAY = 50; // ms
 const EXTRAP_MAX = 120;         // 패킷이 늦을 때 앞으로 내다보는 최대 시간(ms)
@@ -426,9 +427,34 @@ export class RemotePlayer {
       this._ea.set(-R.hand * 0.55, R.pull * 0.4, 0);
       this.armL.quaternion.copy(q0).multiply(this._qa.setFromEuler(this._ea));
     }
+    this.updateSwing(dt);
+  }
+
+  // 칼: 1인칭과 같은 곡선으로 칼을 든 오른손이 크게 원을 그리며 지나감. 오른팔은 손을 따라 방향을 바꿈
+  updateSwing(dt) {
+    const gm = this.gunMount;
+    let u = -1;
+    if (this.swT >= 0) { this.swT += dt / SWING_TIME; u = this.swT; if (u >= 1 || this.dead) this.swT = -1; }
+    if (!(u > 0 && u < 1)) {
+      if (this._swOn) { this._swOn = false; if (this.armR.userData.q0) this.armR.quaternion.copy(this.armR.userData.q0); }
+      return;
+    }
+    this._swOn = true;
+    const W = swingPose(u, this.swSide, false, this._sw || (this._sw = {}));
+    // 3인칭에서는 팔 전체가 움직이니 손 위치를 더 크게
+    gm.position.x += W.x * 3.4;
+    gm.position.y += W.y * 3.2;
+    gm.position.z += W.z * 2.0;
+    gm.rotation.x += W.rx; gm.rotation.y += W.ry; gm.rotation.z += W.rz;
+    // 오른팔: 어깨(0.32, 0.02, 0)에서 손(칼 손잡이) 쪽으로
+    const v = this._sv || (this._sv = new THREE.Vector3()), f = this._sf || (this._sf = new THREE.Vector3(0, 0, -1));
+    v.set(gm.position.x - 0.32, gm.position.y - 0.02, gm.position.z).normalize();
+    this.armR.quaternion.setFromUnitVectors(f, v);
   }
 
   fired() { this.flashT = 0.05; }
+  // 칼 휘두르기 (side 1 오른쪽→왼쪽, -1 되돌려 베기)
+  swing(side = 1) { this.swT = 0; this.swSide = side; }
 
   muzzleWorld(out) {
     this.root.updateMatrixWorld(true);

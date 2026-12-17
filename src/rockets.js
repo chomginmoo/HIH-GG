@@ -56,6 +56,8 @@ export class Rockets {
   update(dt, targetsFor, onExplode) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const rk = this.list[i];
+      // 막 생긴 로켓은 한 장면은 제자리에서 그려지게 (느린 컴퓨터에서 한 번에 날아가 터져 안 보이는 것 방지)
+      if (!rk.shown) { rk.shown = true; continue; }
       const R = rk.def.rocket;
       const step = R.speed * dt;
       rk.age += dt;
