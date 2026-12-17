@@ -183,3 +183,54 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 .tlabel.player span { font-size: 13px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 .tlabel.player .bar { display: none; }
 .kf.sys { color: #c9d6e8; }
+
+/* ── 3단계: 개인전 */
+#lobby, #result { background: rgba(10, 16, 26, 0.55); backdrop-filter: blur(3px); }
+.lbHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lbHead h2 small { font-size: 13px; color: #9fb0c6; font-weight: 700; margin-left: 4px; }
+.lbCode { display: flex; align-items: center; gap: 6px; }
+.lbCode small { font-size: 12px; color: #9fb0c6; font-weight: 700; }
+.lbCode b { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #ffd84d; margin-right: 4px; }
+.panel button.mini { padding: 6px 9px; font-size: 12px; border-radius: 7px; }
+.lbTable { width: 100%; border-collapse: collapse; font-size: 15px; margin: 4px 0; }
+.lbTable th { text-align: left; font-size: 12px; color: #9fb0c6; padding-bottom: 4px; font-weight: 700; }
+.lbTable td { padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-weight: 700; }
+.lbTable th:not(:nth-child(2)), .lbTable td:not(:nth-child(2)) { text-align: right; font-variant-numeric: tabular-nums; }
+.lbTable:not(.resTable) th:first-child, .lbTable:not(.resTable) td:first-child { text-align: left; }
+.lbTable td i, #board td i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.lbTable tr.me td { color: #ffd84d; }
+.lbTable td.ready { color: #7ee08a; } .lbTable td.wait { color: #9fb0c6; } .lbTable td.hostTag { color: #ffd84d; }
+.lbTable td.good { color: #7ee08a; } .lbTable td.mid { color: #ffd84d; } .lbTable td.bad { color: #ff8a7a; }
+#lbCfg .set { grid-template-columns: 90px 1fr; }
+#lbCfg .seg { grid-column: 2; }
+#lbCfg.locked .seg button { pointer-events: none; opacity: 0.6; }
+#lbCfg.locked .seg button.on { opacity: 1; }
+.panel button.primary.on { background: #7ee08a; box-shadow: 0 4px 0 #4c9d57; }
+#matchInfo { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#mTimer { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+#mTimer.low { color: #ff8a7a; }
+#mScore { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 8px; background: rgba(15, 22, 34, 0.5); white-space: nowrap; }
+#mScore b { color: #ffd84d; }
+#countdown { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 900; color: #ffd84d; text-shadow: 0 6px 0 #1b2638, 0 0 30px rgba(0, 0, 0, 0.4); }
+#countdown.go { font-size: 80px; color: #7ee08a; }
+#death { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 26px; border-radius: 12px; background: rgba(20, 10, 12, 0.6); }
+#death b { font-size: 20px; font-weight: 800; }
+#death b em { font-style: normal; color: #ff8a7a; }
+#death span { font-size: 14px; color: #e3c9c9; font-weight: 700; }
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0) 55%, rgba(200, 0, 0, 0.55) 100%); }
+#hitDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#hitDir i { position: absolute; left: -22px; top: -150px; width: 44px; height: 34px; transform-origin: 22px 150px; }
+#hitDir i::before { content: ''; position: absolute; inset: 0; background: rgba(255, 40, 30, 0.85); clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); }
+#result .panel { max-height: 92vh; overflow: auto; }
+#resTitle { font-size: 28px; }
+#resTitle.win { color: #ffd84d; }
+.awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 6px 0; }
+.awards div { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); text-align: center; }
+.awards small { display: block; font-size: 12px; color: #9fb0c6; font-weight: 700; }
+.awards b { display: block; font-size: 16px; margin-top: 3px; }
+.awards span { font-size: 12px; color: #ffd84d; font-weight: 700; }
+#board { width: 460px; }
+#board td:not(:nth-child(2)), #board th:not(:nth-child(2)) { text-align: right; font-variant-numeric: tabular-nums; }
+.resTable th:first-child, .resTable td:first-child, #board th:first-child, #board td:first-child { width: 30px; text-align: left !important; color: #9fb0c6; }
+.resTable tr.me td:first-child, #board tr.me td:first-child { color: #ffd84d; }
+#board td small { font-size: 11px; color: #ffd84d; margin-left: 4px; }

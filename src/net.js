@@ -102,7 +102,8 @@ export class Net {
     const [sendShot, getShot] = this.action(room, 'shot');
     const [sendPos, getPos] = this.action(room, 'pos');
     const [sendBye, getBye] = this.action(room, 'bye');
-    this._sendHello = sendHello; this._sendShot = sendShot; this._sendPos = sendPos; this._sendBye = sendBye;
+    const [sendGame, getGame] = this.action(room, 'g');
+    this._sendHello = sendHello; this._sendShot = sendShot; this._sendPos = sendPos; this._sendBye = sendBye; this._sendGame = sendGame;
 
     room.onPeerJoin(({ peerId }) => {
       if (this.left) return;
@@ -120,6 +121,7 @@ export class Net {
         skin: (data.skin | 0) % 8,
         gun: String(data.gun || ''),
         joinedAt: Number(data.joinedAt) || 0,
+        host: data.host === true,
       };
       if (first) this.h.onPeer?.(peerId, p.hello);
       else this.h.onPeerUpdate?.(peerId, p.hello);
@@ -127,6 +129,12 @@ export class Net {
     getPos((data, peerId) => { this.stats.viaAction++; this.recvPos(peerId, data); });
     getShot((data, peerId) => { if (data && typeof data === 'object' && this.peers.get(peerId)?.hello) this.h.onShot?.(peerId, data); });
     getBye((_, peerId) => this.drop(peerId));
+    // 경기 메시지: {t: 종류, d: 내용}
+    getGame((m, peerId) => {
+      if (this.left || !m || typeof m !== 'object' || typeof m.t !== 'string') return;
+      if (!this.peers.get(peerId)?.hello) return;
+      this.h.onGame?.(m.t, m.d, peerId);
+    });
     room.onError?.((err) => {
       if (err && err.code === 'room-full') this.h.onError?.('full', err);
       else if (err && err.code === 'relay-failed') this.h.onError?.('relay', err);
@@ -136,6 +144,9 @@ export class Net {
     this.pingTimer = setInterval(() => this.pingAll(), 2000);
     this.unload = () => this.leave();
     window.addEventListener('pagehide', this.unload);
+    // 내 peerId (경기 메시지에서 "나"를 가리킬 때 씀)
+    try { this.selfId = (await Promise.race([room.getSelf(), new Promise((_, no) => setTimeout(no, 8000))])).peerId; } catch { /* 아래 */ }
+    if (!this.selfId) this.selfId = 'me-' + Math.random().toString(36).slice(2);
   }
 
   action(room, name) {
@@ -195,6 +206,9 @@ export class Net {
     }
     this.stats.posSent++;
   }
+
+  // to 가 없으면 모두에게
+  sendGame(t, d, to) { if (this.room) this._sendGame({ t, d }, to); }
 
   sendShot(d) { if (this.room && this.peers.size) this._sendShot(d); }
   sendHello(patch) { Object.assign(this.me, patch); if (this.room) this._sendHello(this.me); }

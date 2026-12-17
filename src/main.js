@@ -13,6 +13,7 @@ import { Hud } from './hud.js';
 import * as audio from './audio.js';
 import { Net, makeCode, cleanCode, validCode, preloadNet, MAX_PLAYERS } from './net.js';
 import { RemotePlayer, SKINS } from './avatar.js';
+import { HostMatch, RESPAWN_MS } from './host.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -65,7 +66,17 @@ const remotes = new Map(); // peerId → RemotePlayer
 let mySkin = 0;
 let tickCount = 0;
 let joinTimer = null;
-let warnedNoDamage = false;
+// 개인전 (3단계)
+let isHost = false, hostId = null, host = null;
+let match = null, matchAt = 0;         // 호스트가 마지막으로 보낸 경기 상태와 받은 시각
+let dead = false, deadAt = 0, deathBy = null;
+let protectUntil = 0;
+let shotSeq = 0;
+let shotClock = 0; // 발사 시각(ms). 한 프레임에 여러 발이 나가도 연사 간격만큼 벌려 둠
+let myReady = false;
+let lastCount = -1;
+let maxHp = 100;
+const GUN_KEY = cls.primary[0];
 let hp = cls.hp;
 let nick = '';
 const stats = { shots: 0, hits: 0, heads: 0, kills: 0, bestTtk: 0 };
@@ -112,11 +123,13 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (state !== 'play') return;
   if (locked) {
-    paused = false; show('pause', false); show('lockPrompt', false);
+    paused = false; show('pause', false); show('lockPrompt', false); show('lobby', false);
   } else if (!BF.bot) {
     mouse.left = mouse.right = false; keys.clear();
     if (!$('settings').classList.contains('hidden') || !$('help').classList.contains('hidden')) return;
-    paused = true; show('pause', true);
+    paused = true;
+    if (mode === 'room' && phase() === 'result') return; // 결과 화면이 떠 있음
+    if (mode === 'room' && phase() === 'lobby') { renderLobby(); show('lobby', true); } else show('pause', true);
   }
 });
 document.addEventListener('pointerlockerror', () => {
@@ -141,6 +154,24 @@ $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn
 $('btnConnCancel').addEventListener('click', () => { leaveRoom(); show('connecting', false); });
 $('btnCopyCode').addEventListener('click', () => copyText(net ? net.code : '', '코드를 복사했어요'));
 $('btnCopyLink').addEventListener('click', () => copyText(net ? inviteLink(net.code) : '', '초대 링크를 복사했어요'));
+$('btnLbCopy').addEventListener('click', () => copyText(net ? net.code : '', '코드를 복사했어요'));
+$('btnLbLink').addEventListener('click', () => copyText(net ? inviteLink(net.code) : '', '초대 링크를 복사했어요'));
+$('btnLbLeave').addEventListener('click', toMenu);
+$('btnLbSettings').addEventListener('click', () => openSettings());
+$('btnWarm').addEventListener('click', () => { show('lobby', false); requestLock(); });
+$('btnReady').addEventListener('click', () => {
+  if (isHost) { if (host && host.canStart(net.selfId)) host.start(); return; }
+  myReady = !myReady;
+  toHost('ready', { on: myReady });
+  renderLobby();
+});
+for (const [id, key] of [['cfgTarget', 'target'], ['cfgTime', 'time']]) {
+  $(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !isHost || !host) return;
+    host.setCfg({ ...host.cfg, [key]: +b.dataset.v });
+  });
+}
 $('btnSettings').addEventListener('click', () => openSettings());
 $('btnHelp').addEventListener('click', () => show('help', true));
 $('btnHelpClose').addEventListener('click', closeOverlay);
@@ -152,7 +183,11 @@ nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(
 
 function closeOverlay() {
   show('help', false); show('settings', false);
-  if (state === 'play' && !locked) { paused = true; show('pause', true); }
+  if (state === 'play' && !locked) {
+    paused = true;
+    if (mode === 'room' && phase() === 'result') return;
+    if (mode === 'room' && phase() === 'lobby') { renderLobby(); show('lobby', true); } else show('pause', true);
+  }
 }
 
 function readNick() {
@@ -172,6 +207,7 @@ function startGame(m) {
   for (const t of targets) t.root.visible = !room;
   if (room) hud.hideLabels('');
   $('modeLabel').textContent = room ? '친구 방' : '연습장';
+  $('modeLabel').classList.remove('hidden');
   $('score').classList.toggle('hidden', room);
   $('roomInfo').classList.toggle('hidden', !room);
   $('pauseRoom').classList.toggle('hidden', !room);
@@ -183,6 +219,15 @@ function startGame(m) {
   hud.setKills(0);
   playStart = performance.now() / 1000;
   fpsSamples.length = 0;
+  hp = maxHp = cls.hp; hud.setHp(hp, maxHp);
+  dead = false; protectUntil = 0;
+  $('score').classList.toggle('hidden', room);
+  $('matchInfo').classList.add('hidden');
+  if (room) {
+    // 대기실부터. 경기 중에 들어왔다면 호스트가 바로 부활시켜 줌
+    renderLobby();
+    if (phase() === 'lobby') { show('lobby', true); return; }
+  }
   requestLock();
   if (!locked) show('lockPrompt', true);
 }
@@ -236,16 +281,18 @@ function connecting(title, msg, err = false) {
   show('connecting', true);
 }
 
-function netFail(msg) {
+function netFail(msg, title = '연결하지 못했어요') {
   leaveRoom();
   if (state === 'play') toMenu();
-  connecting('연결하지 못했어요', msg, true);
+  connecting(title, msg, true);
 }
 
 function makeNet() {
   return new Net({
     onPeer: (id, hello) => {
       addRemote(id, hello);
+      if (hello.host) hostId = id;
+      if (isHost && host) host.addPlayer(id, hello.nick);
       hud.sysMessage(`${hello.nick}님이 들어왔어요`);
       if (state === 'play') audio.play('countdown');
       pickSkin();
@@ -255,14 +302,20 @@ function makeNet() {
     onPeerUpdate: (id, hello) => {
       const r = remotes.get(id);
       if (r && (r.skin !== hello.skin || r.nick !== hello.nick)) { removeRemote(id); addRemote(id, hello, r); }
+      if (hello.host) hostId = id;
+      if (isHost && host) host.setNick(id, hello.nick);
       pickSkin();
     },
     onLeave: (id, hello) => {
       removeRemote(id);
+      if (isHost && host) host.removePlayer(id);
+      if (id === hostId) { netFail('방장이 나가서 방이 끝났어요.', '방이 끝났어요'); return; }
       if (state === 'play') hud.sysMessage(`${hello.nick}님이 나갔어요`);
+      renderLobby();
     },
     onPos: (id, snap, t) => { const r = remotes.get(id); if (r) r.push(snap, t); },
-    onShot: (id, d) => remoteShot(id, d),
+    onShot: (id, d) => { if (isHost && host) host.onShot(id); remoteShot(id, d); },
+    onGame: (t, d, from) => onGame(t, d, from),
     onError: (kind) => {
       if (kind === 'full') netFail(`방이 가득 찼어요 (최대 ${MAX_PLAYERS}명)`);
       else if (kind === 'relay' && joinTimer) console.warn('[net] 일부 신호 서버에 연결 실패');
@@ -302,17 +355,26 @@ async function createRoom() {
   connecting('방 만드는 중…', '잠시만 기다려 주세요');
   net = makeNet();
   mySkin = 0;
+  isHost = true;
   try {
-    await net.join(code, { nick, skin: mySkin, gun: gunDef.model });
+    await net.join(code, { nick, skin: mySkin, gun: gunDef.model, host: true });
   } catch (e) {
     console.error(e);
     netFail('접속 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
     return;
   }
   if (!net) return; // 그 사이 취소
+  hostId = net.selfId;
+  host = new HostMatch({
+    now: () => performance.now(),
+    spawns: allSpawns,
+    posOf: (id) => (id === net.selfId ? player.pos : remotes.get(id) ? remotes.get(id).pos.toArray() : null),
+    send: hostSend,
+  });
+  host.addPlayer(net.selfId, nick, maxHp);
+  for (const p of net.list()) host.addPlayer(p.id, p.nick);
   history.replaceState(null, '', `?r=${code}`);
   startGame('room');
-  hud.toast(`방 코드 ${code} — 친구에게 알려 주세요 (Esc 메뉴에서 복사)`, 6000);
 }
 
 async function joinRoom(code) {
@@ -326,6 +388,7 @@ async function joinRoom(code) {
   show('join', false);
   connecting(`방 ${code} 찾는 중…`, '보통 몇 초 안에 연결돼요');
   net = makeNet();
+  isHost = false;
   mySkin = Math.floor(Math.random() * SKINS.length);
   const started = performance.now();
   const tick = () => {
@@ -357,11 +420,219 @@ function leaveRoom() {
   for (const id of [...remotes.keys()]) removeRemote(id);
   if (net) { net.leave(); net = null; }
   if (location.search.includes('r=')) history.replaceState(null, '', location.pathname);
+  isHost = false; hostId = null; host = null; match = null;
+  dead = false; protectUntil = 0; myReady = false;
+  for (const id of ['lobby', 'result']) show(id, false);
+  $('countdown').classList.add('hidden'); $('death').classList.add('hidden');
+}
+
+// ── 개인전 (3단계)
+const allSpawns = [...world.spawns.red, ...world.spawns.blue]; // 12곳
+const phase = () => (match ? match.ph : 'lobby');
+const me = () => (net ? net.selfId : null);
+function nickOf(id) {
+  if (id === me()) return nick;
+  const p = net && net.peers.get(id);
+  if (p && p.hello) return p.hello.nick;
+  const row = match && match.list.find((r) => r[0] === id);
+  return row ? row[1] : '???';
+}
+const skinOf = (id) => (id === me() ? mySkin : (net && net.peers.get(id)?.hello?.skin) || 0);
+
+// 호스트가 보내는 메시지: 모두에게 보내고 나에게도 바로 적용
+function hostSend(t, d, to) {
+  if (!net) return;
+  if (!to) { net.sendGame(t, d); applyGame(t, d); }
+  else if (to === net.selfId) applyGame(t, d);
+  else net.sendGame(t, d, to);
+}
+// 호스트에게 보내기 (내가 호스트면 바로 처리)
+function toHost(t, d) {
+  if (isHost && host) hostRecv(t, d, net.selfId);
+  else if (hostId) net.sendGame(t, d, hostId);
+}
+function hostRecv(t, d, from) {
+  if (!host || !d || typeof d !== 'object') return;
+  if (t === 'hit') host.onHit(from, d);
+  else if (t === 'ready') host.setReady(from, d.on);
+}
+
+function onGame(t, d, from) {
+  if (isHost && (t === 'hit' || t === 'ready')) { hostRecv(t, d, from); return; }
+  // 체력·처치·부활·경기 상태는 호스트가 보낸 것만 믿음
+  if (from !== hostId || !d || typeof d !== 'object') return;
+  if (['hp', 'kill', 'spawn', 'match'].includes(t)) applyGame(t, d);
+}
+
+function applyGame(t, d) {
+  if (t === 'match') {
+    const prev = match ? match.ph : null;
+    match = d; matchAt = performance.now();
+    if (prev !== d.ph) onPhase(prev, d.ph);
+    renderLobby();
+    if (d.ph === 'result') renderResult();
+  } else if (t === 'spawn') {
+    if (d.v === me()) spawnAt(d.p | 0, d.pr | 0);
+    else { const r = remotes.get(d.v); if (r) r.markAlive(); }
+  } else if (t === 'hp') {
+    if (d.v === me() && !dead) {
+      const before = hp;
+      hp = Math.max(0, Number(d.hp) || 0);
+      hud.setHp(hp, maxHp);
+      if (hp < before) {
+        audio.play('hurt');
+        hud.hurt((before - hp) / maxHp);
+        const r = remotes.get(d.a);
+        if (r) {
+          // 화면 위쪽 = 내가 보는 방향, 시계 방향 각도
+          const ang = Math.atan2(r.pos.x - player.pos[0], r.pos.z - player.pos[2]);
+          const fwd = Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
+          hud.hitDir(-(ang - fwd));
+        }
+      }
+    }
+  } else if (t === 'kill') {
+    const mine = d.k === me(), victim = d.v === me();
+    hud.killfeed(nickOf(d.k), d.w, nickOf(d.v), !!d.h, mine || victim);
+    if (mine) {
+      hud.hitmarker('kill'); audio.play('kill');
+      if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
+    } else if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
+    if (victim) die(d.k, d.w);
+    else { const r = remotes.get(d.v); if (r) r.markDead(); }
+  }
+}
+
+function die(killer, weapon) {
+  dead = true; deadAt = performance.now();
+  deathBy = { nick: nickOf(killer), weapon, id: killer };
+  hp = 0; hud.setHp(0, maxHp);
+  mouse.left = false;
+  $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 처치됨 <small>(${escapeHtml(weapon || '')})</small>`;
+  $('death').classList.remove('hidden');
+}
+
+function spawnAt(idx, protectMs) {
+  const sp = allSpawns[Math.max(0, Math.min(allSpawns.length - 1, idx))];
+  player.spawn(sp.x, 0.001, sp.z, Math.atan2(-(30 - sp.x), -(30 - sp.z)));
+  player.pitch = 0;
+  hp = maxHp; hud.setHp(hp, maxHp);
+  gun = new Gun(gunDef);
+  vm.equipT = 0;
+  dead = false; deathBy = null;
+  $('death').classList.add('hidden');
+  protectUntil = protectMs ? performance.now() + protectMs : 0;
+}
+
+function onPhase(prev, ph) {
+  const cd = $('countdown');
+  if (ph === 'countdown') {
+    show('lobby', false); show('result', false); show('pause', false);
+    Object.assign(stats, { shots: 0, hits: 0, heads: 0, kills: 0, bestTtk: 0 });
+    lastCount = -1;
+    if (!locked && !BF.bot) show('lockPrompt', true);
+  } else if (ph === 'play') {
+    if (prev === 'countdown') { cd.textContent = '시작!'; cd.className = 'go'; audio.play('go'); setTimeout(() => cd.classList.add('hidden'), 900); }
+    show('lobby', false); show('result', false);
+    if (!locked && !BF.bot) show('lockPrompt', true);
+  } else if (ph === 'result') {
+    cd.classList.add('hidden');
+    $('death').classList.add('hidden');
+    show('pause', false); show('lockPrompt', false);
+    show('result', true);
+    if (document.pointerLockElement) document.exitPointerLock();
+    const win = match.res && match.res.win === me();
+    audio.play(win ? 'win' : 'lose');
+  } else if (ph === 'lobby') {
+    show('result', false);
+    myReady = false;
+    if (!locked) show('lobby', true);
+  }
+}
+
+function sortedList() {
+  return (match ? match.list.slice() : []).sort((a, b) => b[2] - a[2] || a[3] - b[3] || b[4] - a[4]);
+}
+
+function renderLobby() {
+  if (!net || mode !== 'room') return;
+  $('lbCode').textContent = net.code;
+  const pings = new Map(net.list().map((p) => [p.id, p.ping]));
+  const rows = match ? match.list : [[me(), nick, 0, 0, 0, 1, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0])];
+  const html = rows.map((r) => {
+    const [id, n, , , , , ready] = r;
+    const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
+    const st = id === hostId ? '<td class="hostTag">방장</td>' : ready ? '<td class="ready">준비 완료</td>' : '<td class="wait">기다리는 중</td>';
+    const pg = id === me() ? '<td>나</td>' : pings.get(id) ? `<td class="${pingColor(pings.get(id))}">${pings.get(id)}ms</td>` : '<td>…</td>';
+    return `<tr class="${id === me() ? 'me' : ''}"><td><i style="background:${c}"></i>${escapeHtml(n)}</td>${st}${pg}</tr>`;
+  }).join('');
+  const tb = $('lbRows');
+  if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
+  const cfg = (match && match.cfg) || { target: 25, time: 8 };
+  for (const b of $('cfgTarget').children) b.classList.toggle('on', +b.dataset.v === cfg.target);
+  for (const b of $('cfgTime').children) b.classList.toggle('on', +b.dataset.v === cfg.time);
+  $('lbCfg').classList.toggle('locked', !isHost);
+  const btn = $('btnReady');
+  const n = rows.length;
+  if (isHost) {
+    const can = host && host.canStart(net.selfId);
+    btn.textContent = '경기 시작';
+    btn.disabled = !can;
+    btn.classList.remove('on');
+    $('lbStatus').textContent = n < 2 ? '친구가 들어오면 시작할 수 있어요. 방 코드를 알려 주세요.' : can ? '모두 준비됐어요. 경기를 시작하세요!' : '모두 [준비]를 누르면 시작할 수 있어요.';
+  } else {
+    btn.disabled = false;
+    btn.textContent = myReady ? '준비 완료 (취소)' : '준비';
+    btn.classList.toggle('on', myReady);
+    $('lbStatus').textContent = `방장이 목표 ${cfg.target}킬 · ${cfg.time}분으로 정했어요. ${myReady ? '방장이 시작하길 기다리는 중…' : '[준비]를 눌러 주세요.'}`;
+  }
+}
+
+function renderResult() {
+  if (!match || !match.res) return;
+  const res = match.res, list = sortedList();
+  const win = res.win === me();
+  $('resTitle').textContent = win ? '1등! 승리했어요' : `${nickOf(res.win)} 승리`;
+  $('resTitle').className = win ? 'win' : '';
+  $('resReason').textContent = res.reason || `${match.cfg.target}킬 먼저 달성`;
+  $('resRows').innerHTML = list.map((r, i) => `<tr class="${r[0] === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:#${SKINS[skinOf(r[0]) % SKINS.length].shirt.toString(16).padStart(6, '0')}"></i>${escapeHtml(r[1])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+  const aw = (label, v, unit) => `<div><small>${label}</small><b>${v && v[1] > 0 ? escapeHtml(nickOf(v[0])) : '—'}</b><span>${v && v[1] > 0 ? v[1] + unit : ''}</span></div>`;
+  $('resAwards').innerHTML = aw('MVP (최다 킬)', res.mvp, '킬') + aw('머리 명중왕', res.head, '번') + aw('최장 연속 처치', res.streak, '연속');
+}
+
+// 매 프레임: 남은 시간·점수·카운트다운·부활 대기 표시
+function updateMatchHud() {
+  if (mode !== 'room' || !match) return;
+  const left = Math.max(0, match.left - (performance.now() - matchAt));
+  const ph = match.ph;
+  $('roomInfo').classList.toggle('hidden', ph === 'play' || ph === 'countdown');
+  $('modeLabel').classList.toggle('hidden', ph === 'play' || ph === 'countdown');
+  $('matchInfo').classList.toggle('hidden', ph !== 'play' && ph !== 'countdown');
+  if (ph === 'play' || ph === 'countdown') {
+    const sec = Math.ceil(ph === 'play' ? left / 1000 : match.cfg.time * 60);
+    hud.set('mt', $('mTimer'), `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+    $('mTimer').classList.toggle('low', ph === 'play' && sec <= 30);
+    const list = sortedList();
+    const top = list[0], mine = list.find((r) => r[0] === me());
+    const txt = top ? (top[0] === me() ? `<b>1등 나 ${top[2]}</b>` : `1등 ${escapeHtml(top[1])} ${top[2]} · <b>나 ${mine ? mine[2] : 0}</b>`) + ` / 목표 ${match.cfg.target}` : '';
+    const el = $('mScore'); if (el._h !== txt) { el._h = txt; el.innerHTML = txt; }
+  }
+  const cd = $('countdown');
+  if (ph === 'countdown') {
+    const n = Math.ceil(left / 1000);
+    if (n !== lastCount && n > 0) { lastCount = n; cd.textContent = String(n); cd.className = ''; audio.play('countdown'); }
+  }
+  if (ph === 'result') hud.set('rb', $('resBack'), `${Math.ceil(left / 1000)}초 뒤 대기실로 돌아가요`);
+  if (dead) {
+    const r = Math.max(0, Math.ceil((RESPAWN_MS - (performance.now() - deadAt)) / 1000));
+    hud.set('dt', $('deathTimer'), r > 0 ? `${r}초 뒤 부활` : '부활하는 중…');
+  }
 }
 
 // 위치 보내기 (고정 틱 2번에 1번 = 초당 30번)
 function sendPos() {
-  const f = (player.onGround ? 1 : 0) | (player.crouching ? 2 : 0) | (player.sprinting ? 4 : 0) | (adsT > 0.5 ? 8 : 0) | (gun.reloading ? 16 : 0);
+  const f = (player.onGround ? 1 : 0) | (player.crouching ? 2 : 0) | (player.sprinting ? 4 : 0) | (adsT > 0.5 ? 8 : 0) | (gun.reloading ? 16 : 0)
+    | (dead ? 32 : 0) | (protectUntil > performance.now() ? 64 : 0);
   net.sendPos({
     x: player.pos[0], y: player.pos[1], z: player.pos[2], yaw: player.yaw, pitch: player.pitch,
     vx: player.vel[0], vy: player.vel[1], vz: player.vel[2], flags: f,
@@ -413,15 +684,17 @@ function pingColor(ms) { return ms < 80 ? 'good' : ms < 150 ? 'mid' : 'bad'; }
 function updateBoard(on) {
   $('board').classList.toggle('hidden', !on);
   if (!on) return;
-  const list = net ? net.list() : [];
+  const pings = new Map((net ? net.list() : []).map((p) => [p.id, p.ping]));
+  const rows = sortedList();
   $('bdCode').textContent = net ? net.code : '';
-  $('bdCount').textContent = `${list.length + 1}/${MAX_PLAYERS}명`;
-  const rows = [{ nick, skin: mySkin, ping: null, me: true }, ...list];
+  $('bdCount').textContent = `${rows.length}/${MAX_PLAYERS}명 · 목표 ${match ? match.cfg.target : 25}킬`;
   const tb = $('bdRows');
-  const html = rows.map((p) => {
-    const c = '#' + SKINS[p.skin % SKINS.length].shirt.toString(16).padStart(6, '0');
-    const ping = p.me ? '<td>나</td>' : p.ping ? `<td class="${pingColor(p.ping)}">${p.ping}ms</td>` : '<td>…</td>';
-    return `<tr class="${p.me ? 'me' : ''}"><td><i style="background:${c}"></i>${escapeHtml(p.nick)}</td>${ping}</tr>`;
+  const html = rows.map((r, i) => {
+    const [id, n, k, d, h] = r;
+    const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
+    const pg = pings.get(id);
+    const ping = id === me() ? '<td>나</td>' : pg ? `<td class="${pingColor(pg)}">${pg}</td>` : '<td>…</td>';
+    return `<tr class="${id === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${c}"></i>${escapeHtml(n)}${id === hostId ? ' <small>방장</small>' : ''}</td><td>${k}</td><td>${d}</td><td>${h}</td>${ping}</tr>`;
   }).join('');
   if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
 }
@@ -532,6 +805,7 @@ function frame() {
 
   if (mode === 'practice') for (const t of targets) t.update(dt, camera.position);
   updateRemotes(dt);
+  if (host) host.tick();
   fx.update(dt);
 
   if (state === 'play') playFrame(dt, now);
@@ -552,6 +826,8 @@ function menuFrame(dt) {
 function playFrame(dt, now) {
   const inp = readInput();
   const active = !paused && (locked || BF.bot);
+  // 죽었거나 카운트다운 중이면 움직이거나 쏠 수 없음 (시점은 돌릴 수 있음)
+  const frozen = mode === 'room' && (dead || phase() === 'countdown' || phase() === 'result');
 
   // 마우스 시점 (프레임마다 바로 반영)
   if (active && !BF.bot) {
@@ -563,11 +839,12 @@ function playFrame(dt, now) {
   lastFrameDx = mouse.dx; lastFrameDy = mouse.dy;
   mouse.dx = 0; mouse.dy = 0;
 
-  const fire = active && inp.trigger;
-  const adsWant = active && inp.ads && !gun.reloading;
-  const sprintWant = active && inp.sprint && !fire && !adsWant;
-  if (active && (pressed.has('KeyC') || inp.crouchPressed)) player.toggleCrouch();
-  if (active && (pressed.has('KeyR') || inp.reloadPressed)) gun.startReload();
+  const can = active && !frozen;
+  const fire = can && inp.trigger;
+  const adsWant = can && inp.ads && !gun.reloading;
+  const sprintWant = can && inp.sprint && !fire && !adsWant;
+  if (can && (pressed.has('KeyC') || inp.crouchPressed)) player.toggleCrouch();
+  if (can && (pressed.has('KeyR') || inp.reloadPressed)) gun.startReload();
   if (BF.bot) { inp.crouchPressed = false; inp.reloadPressed = false; }
 
   adsT += ((adsWant ? 1 : 0) - adsT) * Math.min(1, dt / 0.06);
@@ -576,7 +853,7 @@ function playFrame(dt, now) {
 
   // 이동 (초당 60번 고정)
   acc += dt;
-  const pin = active ? { fwd: inp.fwd, side: inp.side, jump: inp.jump, sprint: sprintWant } : { fwd: 0, side: 0, jump: false, sprint: false };
+  const pin = can ? { fwd: inp.fwd, side: inp.side, jump: inp.jump, sprint: sprintWant } : { fwd: 0, side: 0, jump: false, sprint: false };
   let steps = 0;
   while (acc >= TICK && steps < 6) {
     player.tick(TICK, pin);
@@ -614,6 +891,19 @@ function playFrame(dt, now) {
     player.yaw + gun.recoilY * DEG + (Math.random() - 0.5) * shake,
     camFx.roll,
   );
+  if (dead) {
+    // 쓰러지는 시점: 눈높이가 바닥으로, 고개가 기울고, 처치한 사람 쪽으로 천천히 돌아봄
+    const k = Math.min(1, (performance.now() - deadAt) / 450);
+    camera.position.y = py + 0.35 + (player.eye - 0.35) * (1 - k * k);
+    camera.rotation.z = k * 0.45;
+    const kr = deathBy && remotes.get(deathBy.id);
+    if (kr) {
+      const want = Math.atan2(-(kr.pos.x - px), -(kr.pos.z - pz));
+      let d = want - player.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      player.yaw += d * Math.min(1, dt * 2.5);
+      camera.rotation.y = player.yaw;
+    }
+  }
   const zoom = (1 + (gunDef.adsZoom - 1) * adsT) / (1 + 0.06 * camFx.sprintFov);
   const fv = vfov(settings.fov, camera.aspect, zoom);
   if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
@@ -644,7 +934,9 @@ function playFrame(dt, now) {
     hud.setPing(list.length ? (pings.length ? `핑 ${Math.round(pings.reduce((a, b) => a + b, 0) / pings.length)}ms` : '핑 …') : '핑 — (친구를 기다리는 중)');
     hud.set('rc', $('roomCount'), `${list.length + 1}/${MAX_PLAYERS}명`);
   } else hud.setPing('핑 — (혼자)');
-  hud.setHint(gun.ammo === 0 && !gun.reloading ? 'R 재장전' : (player.crouching && !player.free(player.pos[0], player.pos[1], player.pos[2], BODY.height) ? '머리 위가 막혀 일어설 수 없음' : ''));
+  const prot = protectUntil > performance.now();
+  hud.setHint(dead ? '' : prot ? '부활 보호 중 (쏘면 풀림)' : mode === 'room' && phase() === 'lobby' ? '대기실 · 맞혀도 데미지 없음 · Esc 대기실 화면' : gun.ammo === 0 && !gun.reloading ? 'R 재장전' : (player.crouching && !player.free(player.pos[0], player.pos[1], player.pos[2], BODY.height) ? '머리 위가 막혀 일어설 수 없음' : ''));
+  updateMatchHud();
   const tab = active && keys.has('Tab');
   hud.showStats(tab && mode === 'practice', stats);
   updateBoard(tab && mode === 'room');
@@ -657,7 +949,7 @@ function playFrame(dt, now) {
       const d = [top.x - eye[0], top.y - 0.25 - eye[1], top.z - eye[2]];
       const dist = Math.hypot(d[0], d[1], d[2]) || 1;
       const hit = world.raycast(eye, [d[0] / dist, d[1] / dist, d[2] / dist], dist);
-      return { id: 'p:' + r.id, cls: 'player', name: r.nick, pos: top, visible: r.seen && !hit && dist < 90, dist: dist * 0.6 };
+      return { id: 'p:' + r.id, cls: 'player', name: r.nick, pos: top, visible: r.alive && !hit && dist < 90, dist: dist * 0.6 };
     }), camera, window.innerWidth, window.innerHeight);
   } else hud.updateLabels(targets.map((t) => {
     const top = tmpV.set(t.pos.x, t.pos.y + t.jumpY + t.height + 0.25, t.pos.z).clone();
@@ -688,6 +980,10 @@ function shoot(gst, now) {
   const d = spreadDir([fwdV.x, fwdV.y, fwdV.z], [rightV.x, rightV.y, rightV.z], [upV.x, upV.y, upV.z], spread);
   const res = traceShot(world, mode === 'room' ? [...remotes.values()] : targets, o, d, gunDef);
   if (net && mode === 'room') {
+    shotSeq++;
+    shotClock = Math.max(performance.now(), shotClock + 60000 / gunDef.rpm);
+    protectUntil = 0; // 쏘면 부활 보호가 풀림
+    if (isHost && host) host.onShot(net.selfId);
     const r3 = (a) => a.map((x) => Math.round(x * 100) / 100);
     net.sendShot(res.kind === 'world' ? { e: r3(res.point), k: 'world', n: r3(res.normal), s: res.sound } : { e: r3(res.point), k: res.kind === 'target' ? 'player' : 'none' });
   }
@@ -707,9 +1003,17 @@ function shoot(gst, now) {
     fx.burst(res.point, res.normal, res.sound, 6);
     audio.playImpact(res.sound, res.dist);
   } else if (res.kind === 'target' && res.target instanceof RemotePlayer) {
-    // 2단계: 친구를 맞혀도 데미지는 없음 (3단계에서 열림)
-    fx.burst(res.point, [-d[0], -d[1], -d[2]], 'target', 3);
-    if (!warnedNoDamage) { warnedNoDamage = true; hud.toast('서로 맞히기(데미지)는 3단계에서 열려요'); }
+    // 쏜 사람 화면 기준으로 판정 → 호스트에게 알림. 명중 표시는 바로 (호스트가 막으면 체력만 안 줄어듦)
+    const r = res.target, head = res.part === 'head';
+    const counts = phase() === 'play' && !r.protectedNow;
+    fx.burst(res.point, [-d[0], -d[1], -d[2]], 'target', counts ? (head ? 9 : 5) : 3);
+    if (counts) {
+      stats.hits++; if (head) stats.heads++;
+      hud.damageNumber(res.point, res.dmg, head);
+      hud.hitmarker(head ? 'head' : 'body');
+      audio.play(head ? 'headshot' : 'hit');
+      toHost('hit', { v: r.id, part: res.part, dist: Math.round(res.dist * 100) / 100, w: GUN_KEY, s: shotSeq, t: Math.round(shotClock) });
+    }
   } else if (res.kind === 'target') {
     const t = res.target;
     const head = res.part === 'head';
@@ -752,7 +1056,7 @@ function render() {
   renderer.info.reset();
   renderer.clear();
   renderer.render(scene, camera);
-  if (state === 'play') {
+  if (state === 'play' && !dead) {
     renderer.clearDepth();
     renderer.render(vm.scene, vm.camera);
   }
@@ -767,6 +1071,9 @@ const BF = {
   start: () => startGame('practice'),
   create: () => createRoom(), join: (c) => joinRoom(c), leave: () => toMenu(),
   get net() { return net; }, remotes, get mode() { return mode; },
+  get host() { return host; }, get match() { return match; }, get dead() { return dead; }, get hp() { return hp; },
+  get protectUntil() { return protectUntil; }, get myId() { return me(); },
+  ready: () => $('btnReady').click(),
 };
 window.BF = BF;
 

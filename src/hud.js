@@ -137,6 +137,18 @@ export class Hud {
     }
   }
 
+  // 맞은 방향 (angle: 화면 위쪽=0, 시계 방향 라디안)
+  hitDir(angle) {
+    const el = document.createElement('i');
+    el.style.transform = `rotate(${angle}rad)`;
+    $('hitDir').appendChild(el);
+    el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 1000 }).onfinish = () => el.remove();
+    while ($('hitDir').children.length > 4) $('hitDir').firstChild.remove();
+  }
+  hurt(strength) {
+    $('hurt').animate([{ opacity: Math.min(1, 0.35 + strength) }, { opacity: 0 }], { duration: 500, easing: 'ease-out' });
+  }
+
   removeLabel(id) {
     const el = this.labels.get(id);
     if (el) { el.remove(); this.labels.delete(id); }

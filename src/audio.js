@@ -106,6 +106,9 @@ const SND = {
   hurt() { const t = ctx.currentTime; tone(t, 0.12, { freq: 180, to: 90, type: 'sine', gain: 0.5 }); noise(t, 0.08, { type: 'lowpass', freq: 600, gain: 0.3 }); },
   jump() { const t = ctx.currentTime; noise(t, 0.06, { type: 'lowpass', freq: 700, gain: 0.12, decay: 0.05 }); },
   countdown() { const t = ctx.currentTime; tone(t, 0.15, { freq: 880, type: 'square', gain: 0.08 }); },
+  go() { const t = ctx.currentTime; tone(t, 0.55, { freq: 1320, type: 'square', gain: 0.08 }); },
+  win() { const t = ctx.currentTime; [660, 880, 1100, 1320].forEach((f, i) => tone(t + i * 0.12, 0.22, { freq: f, type: 'triangle', gain: 0.22 })); },
+  lose() { const t = ctx.currentTime; [660, 520, 400].forEach((f, i) => tone(t + i * 0.16, 0.26, { freq: f, type: 'triangle', gain: 0.2 })); },
 };
 
 const STEP = {

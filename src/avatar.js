@@ -130,7 +130,8 @@ export class RemotePlayer {
     this.mats = M;
 
     const root = new THREE.Group();
-    const hips = new THREE.Group(); hips.position.y = LEG * 2; root.add(hips);
+    const body = new THREE.Group(); root.add(body); // 쓰러질 때 통째로 넘어지는 부분
+    const hips = new THREE.Group(); hips.position.y = LEG * 2; body.add(hips);
     // 다리: 엉덩이에서 허벅지, 무릎에서 종아리
     const leg = (x) => {
       const thigh = new THREE.Group(); thigh.position.set(x, 0, 0);
@@ -187,12 +188,17 @@ export class RemotePlayer {
     this.armL = arm([-0.32, 0.02, 0], [0.07, -0.06, -0.56]);
 
     root.traverse((o) => { if (o.isMesh) o.userData.player = this; });
-    this.root = root; this.hips = hips; this.upper = upper; this.neck = neck; this.aim = aim; this.gunMount = gunMount;
+    this.root = root; this.body = body; this.hips = hips; this.upper = upper; this.neck = neck; this.aim = aim; this.gunMount = gunMount;
     root.visible = false;
     this.scene.add(root);
   }
 
   get crouching() { return (this.flags & 2) !== 0; }
+  // 죽음: 본인이 보낸 상태비트(32) 또는 호스트의 처치 알림 직후 잠깐 강제
+  get dead() { return (this.flags & 32) !== 0 || this.forceDead > 0; }
+  get protectedNow() { return (this.flags & 64) !== 0; }
+  markDead() { this.forceDead = 1.0; }
+  markAlive() { this.forceDead = 0; this.deadT = 0; }
   get onGround() { return (this.flags & 1) !== 0; }
   get sprinting() { return (this.flags & 4) !== 0; }
   get ads() { return (this.flags & 8) !== 0; }
@@ -244,8 +250,9 @@ export class RemotePlayer {
     this.yaw = this.tYaw; this.pitch = this.tPitch;
   }
 
-  update(dt, nowMs, ground) {
+  update(dt, nowMs) {
     if (!this.seen) return;
+    if (this.forceDead > 0) this.forceDead -= dt;
     const rt = nowMs - this.offset - INTERP_DELAY;
     const prev = this.pos.clone();
     this.sample(rt);
@@ -270,6 +277,23 @@ export class RemotePlayer {
 
     // 몸 방향
     this.root.position.copy(this.pos);
+    // 쓰러짐 (뒤로 넘어지고 2.5초 뒤 깜빡이다 사라짐)
+    if (this.dead) {
+      this.deadT = (this.deadT || 0) + dt;
+      const k = Math.min(1, this.deadT / 0.4);
+      this.body.rotation.x = k * k * Math.PI / 2 * 0.96;
+      this.body.position.y = 0.12 * k;
+      this.body.position.z = 0.25 * k;
+      this.root.visible = this.deadT < 2.4 || (this.deadT < 3 && Math.floor(this.deadT * 12) % 2 === 0);
+    } else if (this.deadT) {
+      this.deadT = 0; this.body.rotation.x = 0; this.body.position.set(0, 0, 0); this.root.visible = true;
+    }
+    // 부활 보호 중: 하얗게 깜빡임
+    const glow = this.protectedNow && !this.dead ? 0.25 + 0.2 * Math.sin(nowMs / 70) : 0;
+    if (glow !== this._glow) {
+      this._glow = glow;
+      for (const m of Object.values(this.mats)) m.emissive.setScalar(glow);
+    }
     this.root.rotation.y = this.yaw;
 
     // 다리
@@ -329,7 +353,7 @@ export class RemotePlayer {
       body: { min: [x - r, y, z - r], max: [x + r, y + H - BODY.headSize, z + r] },
     };
   }
-  get alive() { return this.seen; }
+  get alive() { return this.seen && !this.dead; }
 
   dispose() {
     this.disposed = true;

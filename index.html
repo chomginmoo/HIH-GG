@@ -26,6 +26,7 @@
     <div id="modeLabel">연습장</div>
     <div id="score"><span id="kills">0</span><small>처치</small></div>
     <div id="roomInfo" class="hidden"><span id="roomCode">-----</span><small id="roomCount">1명</small></div>
+    <div id="matchInfo" class="hidden"><div id="mTimer">8:00</div><div id="mScore"></div></div>
   </div>
   <div id="killfeed"></div>
   <div id="bl">
@@ -40,6 +41,10 @@
   <div id="crosshair"><i class="l"></i><i class="r"></i><i class="t"></i><i class="b"></i><i class="d"></i></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
   <div id="labels"></div>
+  <div id="hurt"></div>
+  <div id="hitDir"></div>
+  <div id="countdown" class="hidden"></div>
+  <div id="death" class="hidden"><b id="deathBy"></b><span id="deathTimer"></span></div>
   <div id="dmgLayer"></div>
   <div id="hint"></div>
   <div id="toast"></div>
@@ -57,8 +62,8 @@
   </div>
   <div id="board" class="hidden">
     <h3>방 <span id="bdCode"></span> <small id="bdCount"></small></h3>
-    <table><thead><tr><th>이름</th><th>핑</th></tr></thead><tbody id="bdRows"></tbody></table>
-    <p class="dim">서로 맞히기·점수는 3단계에서 열립니다 · Tab을 떼면 닫힙니다</p>
+    <table><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>머리</th><th>핑</th></tr></thead><tbody id="bdRows"></tbody></table>
+    <p class="dim" id="bdNote">Tab을 떼면 닫힙니다</p>
   </div>
 </div>
 
@@ -82,7 +87,7 @@
       <button id="btnSettings">설정</button>
       <button id="btnHelp">조작법</button>
     </div>
-    <p class="ver">2단계 · 친구 접속</p>
+    <p class="ver">3단계 · 첫 개인전</p>
   </div>
 </div>
 
@@ -134,9 +139,42 @@
       <div><kbd>Tab</kbd><span>기록·참가자 보기 (누르고 있기)</span></div>
       <div><kbd>Esc</kbd><span>메뉴</span></div>
     </div>
-    <p class="dim">연습장의 과녁 5개는 머리를 맞히면 데미지가 2배입니다. 방을 만들면 5자리 코드가 나오고, 친구는 그 코드로 들어옵니다(최대 8명). 1, 2, 3 무기 교체와 채팅은 이후 단계에서 열립니다.</p>
+    <p class="dim">머리를 맞히면 데미지가 2배입니다. 방을 만들면 5자리 코드가 나오고, 친구는 그 코드로 들어옵니다(최대 8명). 대기실에서 모두 준비하면 방장이 개인전을 시작합니다. 죽으면 3초 뒤 부활하고, 부활 후 2초는 무적입니다(총을 쏘면 풀림). 1, 2, 3 무기 교체와 채팅은 이후 단계에서 열립니다.</p>
     <p class="dim credit">총 모델: Quaternius · Ultimate Gun Pack (CC0) · 그래픽 라이브러리: three.js · 접속: Trystero</p>
     <button id="btnHelpClose" class="primary">닫기</button>
+  </div>
+</div>
+
+<!-- 대기실 -->
+<div id="lobby" class="screen hidden">
+  <div class="panel wide">
+    <div class="lbHead">
+      <h2>대기실 <small>개인전</small></h2>
+      <div class="lbCode"><small>방 코드</small><b id="lbCode">-----</b>
+        <button id="btnLbCopy" class="mini">코드 복사</button><button id="btnLbLink" class="mini">초대 링크</button></div>
+    </div>
+    <table class="lbTable"><thead><tr><th>이름</th><th>상태</th><th>핑</th></tr></thead><tbody id="lbRows"></tbody></table>
+    <div id="lbCfg">
+      <div class="set"><label>목표 킬</label><div class="seg" id="cfgTarget"><button data-v="10">10</button><button data-v="25">25</button><button data-v="40">40</button></div></div>
+      <div class="set"><label>제한 시간</label><div class="seg" id="cfgTime"><button data-v="5">5분</button><button data-v="8">8분</button><button data-v="10">10분</button><button data-v="15">15분</button></div></div>
+    </div>
+    <p id="lbStatus" class="dim"></p>
+    <div class="row2">
+      <button id="btnWarm">둘러보며 기다리기</button>
+      <button id="btnReady" class="primary">준비</button>
+    </div>
+    <div class="row2"><button id="btnLbSettings">설정</button><button id="btnLbLeave">방 나가기</button></div>
+  </div>
+</div>
+
+<!-- 경기 결과 -->
+<div id="result" class="screen hidden">
+  <div class="panel wide">
+    <h2 id="resTitle">경기 끝</h2>
+    <p id="resReason" class="dim"></p>
+    <table class="lbTable resTable"><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>머리</th></tr></thead><tbody id="resRows"></tbody></table>
+    <div class="awards" id="resAwards"></div>
+    <p id="resBack" class="dim"></p>
   </div>
 </div>
 
