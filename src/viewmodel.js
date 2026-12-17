@@ -88,7 +88,8 @@ export class ViewModel {
     g.setIndex(idx);
     this.trail = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.trail.frustumCulled = false;
-    this.trail.visible = false;
+    // 항상 그리는 대상에 두고 꺼질 때는 그릴 개수만 0 → 처음 휘두를 때 그리기 준비로 화면이 멈칫하지 않음
+    g.setDrawRange(0, 0);
     this.scene.add(this.trail);
     this.ghost = new THREE.Object3D();
     this.tipL = new THREE.Vector3(); this.midL = new THREE.Vector3(); this.tv = new THREE.Vector3();
@@ -134,12 +135,13 @@ export class ViewModel {
     this.rstyle = reloadStyle(def);
     this.equipT = 0;
     this.swingT = -1;
-    this.trail.visible = false;
+    this.trail.geometry.setDrawRange(0, 0);
   }
   load(url) { return this.setWeapon({ model: url, kind: 'rifle', draw: 0.35 }); }
 
   // side: 1 오른쪽→왼쪽, -1 되돌려 베기. hit: 무언가 벴음 (따라가는 동작이 짧고 손이 떨림)
   swing(side = 1, hit = false) { this.swingT = 0; this.swingSide = side; this.swingHit = hit; }
+  setSwingHit(hit) { this.swingHit = hit; }
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
 
@@ -166,11 +168,12 @@ export class ViewModel {
   // 잔상: 지금(u)부터 조금 전까지의 칼 자세를 여러 번 계산해 칼끝이 지난 곡선을 만듦 (프레임이 낮아도 매끄럽게)
   updateTrail(u, hide) {
     const on = this.melee && !hide && u > STRIKE[0] && u < STRIKE[1] + 0.12;
-    this.trail.visible = on;
+    const g = this.trail.geometry;
+    g.setDrawRange(0, 0);
     if (!on) return;
     const N = this.trailN, B = this.base, G = this.ghost, W = {};
     const head = Math.min(u, STRIKE[1]), tail = Math.max(STRIKE[0], u - 0.17);
-    if (head <= tail) { this.trail.visible = false; return; }
+    if (head <= tail) return;
     const pos = this.trail.geometry.attributes.position, col = this.trail.geometry.attributes.color;
     // 끝날 무렵 전체가 옅어짐
     const fade = 1 - smooth(STRIKE[1] - 0.06, STRIKE[1] + 0.12, u);
@@ -187,6 +190,7 @@ export class ViewModel {
       col.setXYZW(i * 2 + 1, 0.8, 0.88, 1, al * 0.3);
     }
     pos.needsUpdate = true; col.needsUpdate = true;
+    g.setDrawRange(0, Infinity);
   }
 
   // st: {ads 0~1, sprint, speed(0~1), onGround, crouch, reload(-1 또는 0~1), dx, dy, landDip, dt}

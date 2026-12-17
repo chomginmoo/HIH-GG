@@ -52,3 +52,5 @@ function mix(a, b, t) { const o = {}; for (const k of KEYS6) o[k] = a[k] + (b[k]
 
 // 베는 순간(칼끝이 가장 빠른 구간) — 칼자국 잔상을 이 구간에만 그림
 export const STRIKE = [0.16, 0.56];
+// 칼날이 화면 가운데(조준점)를 지나는 순간 — 이때 데미지 판정
+export const HIT_AT = 0.27;

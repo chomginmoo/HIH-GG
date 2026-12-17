@@ -79,8 +79,8 @@ export const WEAPONS = {
   Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 17, head: 34, rpm: 380, mag: 8, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
   Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 60, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
   Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '파이슨', body: 38, head: 76, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '.357 리볼버. 머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
-  // ── 칼 (3번): 2번 베면 처치, 들고 있으면 이동 115%
-  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 55, head: 55, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, speedMul: 1.15, sound: 'swing', note: '2번 베면 처치, 이동 115%' }),
+  // ── 칼 (3번): 한 번 베면 처치, 들고 있으면 이동 115%
+  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 200, head: 200, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, speedMul: 1.15, sound: 'swing', note: '한 번 베면 처치, 이동 115%' }),
 };
 
 export const SECONDARIES = ['Pistol_1', 'Pistol_6', 'Revolver_3'];

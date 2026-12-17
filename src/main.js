@@ -18,6 +18,7 @@ import { Net, makeCode, cleanCode, validCode, preloadNet, MAX_PLAYERS } from './
 import { RemotePlayer, SKINS } from './avatar.js';
 import { HostMatch, RESPAWN_MS } from './host.js';
 import { Rockets, distToBox, splashDamage } from './rockets.js';
+import { SWING_TIME, HIT_AT } from './knifeanim.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -1216,6 +1217,7 @@ function playFrame(dt, now) {
     ads: adsT, hSpeed: player.hSpeed || 0, onGround: player.onGround, crouch: player.crouching, launched: player.launched,
   };
   const shots = gun.update(dt, now, gst, audio.play);
+  strikeSwing(now);
   for (let i = 0; i < shots; i++) { if (gun.melee) swing(now); else shoot(gst, now); }
   if (BF.bot) { BF.bot.triggerPressed = false; }
 
@@ -1529,20 +1531,33 @@ function onRocketBoom(rk, pt, normal, direct, water) {
 
 // 칼: 앞 2.4m 안을 벤다
 let swingSide = -1, lastSwingAt = -10;
+let pendingSwing = null; // 휘두르기 시작 → 칼날이 조준점을 지나는 순간에 판정
 function swing(now) {
   stats.shots++;
+  const [f] = aimVectors();
+  const o = [camera.position.x, camera.position.y, camera.position.z];
+  // 이어서 휘두르면 오른쪽→왼쪽, 왼쪽→오른쪽 번갈아 (잠깐 쉬었으면 다시 오른쪽부터)
+  swingSide = now - lastSwingAt < 0.8 ? -swingSide : 1;
+  lastSwingAt = now;
+  netShot({ e: r3([o[0] + f[0] * 2, o[1] + f[1] * 2, o[2] + f[2] * 2]), k: 'melee', sd: swingSide });
+  vm.swing(swingSide, false);
+  // 휘두르는 쪽으로 고개가 살짝 따라감
+  camFx.hitRoll += swingSide * 0.7 * DEG;
+  audio.play('swing');
+  pendingSwing = { at: now + SWING_TIME * HIT_AT, gun };
+}
+
+// 칼이 들어가는 순간: 그때 보고 있는 방향으로 판정 (무기를 바꿨거나 죽었으면 취소)
+function strikeSwing(now) {
+  const p = pendingSwing;
+  if (!p || now < p.at) return;
+  pendingSwing = null;
+  if (dead || state !== 'play' || gun !== p.gun) return;
   const [f, rt, up] = aimVectors();
   const o = [camera.position.x, camera.position.y, camera.position.z];
   const tg = mode === 'room' ? [...remotes.values()].filter((r) => !ally(r.id)) : targets;
   const res = traceMelee(world, tg, o, f, rt, up, gunDef);
-  // 이어서 휘두르면 오른쪽→왼쪽, 왼쪽→오른쪽 번갈아 (잠깐 쉬었으면 다시 오른쪽부터)
-  swingSide = now - lastSwingAt < 0.8 ? -swingSide : 1;
-  lastSwingAt = now;
-  netShot({ e: r3(res.point || [o[0] + f[0] * 2, o[1] + f[1] * 2, o[2] + f[2] * 2]), k: 'melee', sd: swingSide });
-  vm.swing(swingSide, res.kind === 'target');
-  // 휘두르는 쪽으로 고개가 살짝 따라감
-  camFx.hitRoll += swingSide * 0.7 * DEG;
-  audio.play('swing');
+  vm.setSwingHit(res.kind === 'target');
   const agg = { map: new Map(), impact: false };
   if (res.kind === 'world') { fx.burst(res.point, res.normal, res.sound, 3); audio.playImpact(res.sound, res.dist); }
   else if (res.kind === 'target') onResult(res, f, now, agg, false);
