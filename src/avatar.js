@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BODY } from './config.js';
+import { WEAPONS } from './weapons.js';
+import { reloadStyle, reloadPose } from './reloadanim.js';
 
 export const INTERP_DELAY = 50; // ms
 const EXTRAP_MAX = 120;         // 패킷이 늦을 때 앞으로 내다보는 최대 시간(ms)
@@ -191,6 +193,7 @@ export class RemotePlayer {
     // -Z 로 뻗은 팔을 목표 쪽으로 돌린다
     const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
     piv.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    piv.userData.q0 = piv.quaternion.clone();
     return piv;
   }
 
@@ -207,6 +210,9 @@ export class RemotePlayer {
   setGun(url) {
     if (!url || url === this.gunUrl) return;
     this.gunUrl = url;
+    const key = (url.match(/([^/]+)\.glb$/) || [])[1];
+    this.gunDef = Object.values(WEAPONS).find((w) => w.key === key) || null;
+    this.rstyle = reloadStyle(this.gunDef);
     loadGun(url).then((src) => {
       if (!src || this.disposed || this.gunUrl !== url) return;
       const g = src.clone(true);
@@ -392,6 +398,35 @@ export class RemotePlayer {
     // 총구 반동
     if (this.flashT > 0) { this.flashT -= dt; this.gunMount.position.z = -0.3 + Math.max(0, this.flashT) * 0.6; }
     else this.gunMount.position.z = -0.3;
+    this.updateReload(dt);
+  }
+
+  // 재장전: 총을 눕혀 돌리고 왼손이 탄창 쪽으로 오가게 (1인칭과 같은 곡선, reloadanim.js)
+  updateReload(dt) {
+    const d = this.gunDef;
+    const on = (this.flags & 16) && !this.dead && d && !d.melee;
+    if (on) this.rlT = (this.rlT >= 0 ? this.rlT : 0) + dt; else this.rlT = -1;
+    const T = this._rt || (this._rt = reloadPose('none', 0));
+    if (on) {
+      if (d.reloadEach) reloadPose('shell', (this.rlT % d.reloadEach) / d.reloadEach, T);
+      else reloadPose(this.rstyle, Math.min(1, this.rlT / (d.reload || 2)), T);
+    } else reloadPose('none', 0, T);
+    const R = this._rp || (this._rp = reloadPose('none', 0));
+    const k = 1 - Math.exp(-20 * dt);
+    for (const key of ['roll', 'pitch', 'yaw', 'x', 'y', 'z', 'hand', 'pull']) R[key] += (T[key] - R[key]) * k;
+    const gm = this.gunMount;
+    gm.rotation.set(R.pitch * 0.9, R.yaw * 0.8, R.roll);
+    gm.position.x = 0.12 + R.x * 1.4;
+    gm.position.y = -0.09 + R.y * 1.6;
+    gm.position.z += R.z * 1.6;
+    // 왼손: 아래로 내려 탄창을 잡았다 올리고(hand), 장전할 때 뒤로 당김(pull)
+    const q0 = this.armL && this.armL.userData.q0;
+    if (q0) {
+      this._qa = this._qa || new THREE.Quaternion();
+      this._ea = this._ea || new THREE.Euler();
+      this._ea.set(-R.hand * 0.55, R.pull * 0.4, 0);
+      this.armL.quaternion.copy(q0).multiply(this._qa.setFromEuler(this._ea));
+    }
   }
 
   fired() { this.flashT = 0.05; }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { muzzleFlashTexture } from './textures.js';
+import { reloadStyle, reloadPose } from './reloadanim.js';
 
 const SCALE = 0.6;
 // 모델 원점 = 손잡이 윗부분. 개머리판 길이(max z)와 가늠쇠 높이(sight)로 총마다 자세를 정한다.
@@ -59,6 +60,9 @@ export class ViewModel {
     this.sprintT = 0;
     this.equipT = 0;
     this.light = 1;
+    this.rstyle = 'mag';
+    this.rp = reloadPose('none', 0);   // 지금 재장전 자세 (부드럽게 따라감)
+    this.rt = reloadPose('none', 0);
   }
 
   // 모델을 읽어 두기만 (처음 바꿀 때 멈칫하지 않게)
@@ -93,6 +97,7 @@ export class ViewModel {
     const m = ex.muzzle || [0, 0, -0.44];
     this.muzzle.position.set(m[0] * SCALE, m[1] * SCALE, m[2] * SCALE - 0.015);
     this.drawTime = def.draw || 0.35;
+    this.rstyle = reloadStyle(def);
     this.equipT = 0;
     this.swingT = -1;
   }
@@ -151,20 +156,13 @@ export class ViewModel {
     const kd = Math.exp(-16 * dt);
     this.kz *= kd; this.kr *= Math.exp(-13 * dt); this.kroll *= kd;
 
-    // 재장전 동작
-    let rz = 0, rx = 0, ry = 0, ry2 = 0;
-    if (st.reload >= 0) {
-      const p = st.reload;
-      const down = smooth(0, 0.14, p) * (1 - smooth(0.8, 1, p));
-      rz = down * 0.42; rx = down * -0.12; ry2 = down * -0.025;
-      ry += Math.exp(-(((p - 0.56) / 0.035) ** 2)) * 0.018; // 탄창 끼우는 순간 툭
-      ry -= Math.exp(-(((p - 0.25) / 0.04) ** 2)) * 0.01;
-    }
-    // 산탄총 한 발씩: 총을 옆으로 눕힌 채 한 발마다 툭
-    if (st.shell >= 0) {
-      rz = 0.5; rx = -0.08; ry2 = -0.02;
-      ry += Math.exp(-(((st.shell - 0.6) / 0.08) ** 2)) * 0.012;
-    }
+    // 재장전 동작 (reloadanim.js): 목표 자세를 정하고 부드럽게 따라감 (중간에 끊겨도 툭 튀지 않게)
+    const T = st.shell >= 0 ? reloadPose('shell', st.shell, this.rt) : st.reload >= 0 ? reloadPose(this.rstyle, st.reload, this.rt) : reloadPose('none', 0, this.rt);
+    const rk = 1 - Math.exp(-24 * dt);
+    for (const key of ['roll', 'pitch', 'yaw', 'x', 'y', 'z']) this.rp[key] += (T[key] - this.rp[key]) * rk;
+    const R = this.rp;
+    const rz = R.roll, rx = R.pitch;
+    let ry = R.y, ry2 = 0;
     // 칼 휘두르기: 오른쪽 위에서 왼쪽 아래로
     let swx = 0, swz = 0, swry = 0, swrx = 0;
     if (this.swingT >= 0) {
@@ -187,11 +185,11 @@ export class ViewModel {
     }
     const eq = 1 - smooth(0, 1, this.equipT);
     this.root.position.set(
-      P.x + bx + sw.x + swx - crouchK * 0.01 * (1 - a),
+      P.x + bx + sw.x + swx + R.x - crouchK * 0.01 * (1 - a),
       P.y + by + sw.y + idle + ry2 + ry - eq * 0.25 - st.landDip * 0.4,
-      P.z + swz,
+      P.z + swz + R.z,
     );
-    this.root.rotation.set(P.rx + rx + swrx - eq * 0.6 + sw.y * 0.8, P.ry + swry + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
+    this.root.rotation.set(P.rx + rx + swrx - eq * 0.6 + sw.y * 0.8, P.ry + swry + R.yaw + sw.x * 1.2, P.rz + rz + crouchK * 0.04 * (1 - a));
     this.kick.position.set(0, this.kr * 0.12, this.kz * (1 - a * 0.4));
     this.kick.rotation.set(this.kr * (1 - a * 0.6), 0, this.kroll);
 
