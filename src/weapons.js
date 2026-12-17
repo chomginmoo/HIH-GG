@@ -1,13 +1,13 @@
 // 총 수치 (계획서 6장 표 그대로). 성격이 겹치는 총은 빼고 16종 + 칼만 쓴다.
 // spread·recoil 은 각도(도) 단위. 수치는 모두 이 파일에서 고친다.
 export const FALLOFF = {
-  rifle: { start: 30, end: 45, min: 0.7 },
-  longRifle: { start: 40, end: 60, min: 0.75 }, // M16A4: 긴 총열
-  smg: { start: 15, end: 25, min: 0.6 },
-  smgShort: { start: 10, end: 20, min: 0.6 },   // 스콜피온형: 10m부터 감소
-  shotgun: { start: 8, end: 15, min: 0.2 },
-  doubleBarrel: { start: 5, end: 15, min: 0.2 }, // 2연발: 5m부터 줄어 15m에서 20%
-  pistol: { start: 20, end: 30, min: 0.7 },
+  rifle: { start: 40, end: 60, min: 0.8 },
+  longRifle: { start: 50, end: 75, min: 0.85 }, // M16A4: 긴 총열
+  smg: { start: 25, end: 45, min: 0.75 },
+  smgShort: { start: 20, end: 35, min: 0.7 },   // 스콜피온형: 20m부터 감소
+  shotgun: { start: 10, end: 20, min: 0.3 },
+  doubleBarrel: { start: 7, end: 18, min: 0.25 }, // 2연발: 7m부터 줄어 18m에서 25%
+  pistol: { start: 25, end: 40, min: 0.8 },
   none: null,
 };
 
@@ -60,7 +60,7 @@ export const WEAPONS = {
   AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M16A4', body: 15, head: 30, rpm: 900, burst: { n: 3, gap: 0.33 }, mag: 30, reload: 2.1, falloff: 'longRifle', note: '5.56mm 3발 점사. 긴 총열이라 멀리서도 셈', recoil: { up: 0.3 } }),
   // ── 돌파병: 기관단총
   SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'MP5형', body: 10, head: 20, rpm: 800, auto: true, mag: 30, reload: 1.9, falloff: 'smg', sound: 'smg', note: '9mm 기관단총. 돌파병 기본 총' }),
-  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '스콜피온형', body: 8, head: 16, rpm: 1000, auto: true, mag: 20, reload: 1.4, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '작은 탄 기관권총. 이동 120%, 10m부터 약해짐', spread: { hip: 1.25, ads: 0.35 } }),
+  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '스콜피온형', body: 8, head: 16, rpm: 1000, auto: true, mag: 20, reload: 1.4, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '작은 탄 기관권총. 이동 120%, 20m부터 약해짐', spread: { hip: 1.25, ads: 0.35 } }),
   // ── 중화기병: 기관총 (모델: Ultimate Low Poly Guns 의 M249·PKM, CC-BY 4.0 TastyTony·Pichuliru)
   //    키 이름(Bullpup_1·3)은 저장된 장비·통신과 맞추려고 그대로 둠
   Bullpup_1: gun('Bullpup_1', { cls: 'heavy', model: 'M249', name: 'M249', body: 14, head: 28, rpm: 800, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '5.56mm 100발. 중화기병 기본 총' }),
@@ -74,7 +74,7 @@ export const WEAPONS = {
   // ── 근접전병: 산탄총 (한 발에 8알, 한 발씩 재장전)
   Shotgun_1: gun('Shotgun_1', { cls: 'melee', name: 'M870', body: 9, head: 18, pellets: 8, pelletSpread: 4.2, rpm: 70, mag: 6, reloadEach: 0.5, falloff: 'shotgun', sound: 'shotgun', cycle: 'pump', note: '펌프식. 근접전병 기본 총' }),
   Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: 'M1100형', body: 7, head: 14, pellets: 8, pelletSpread: 4.8, rpm: 150, mag: 6, reloadEach: 0.45, falloff: 'shotgun', sound: 'shotgun', note: '반자동 사냥용. 연사 빠름', recoil: { up: 1.3 } }),
-  Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '소드오프', body: 12, head: 24, pellets: 8, pelletSpread: 6, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '총열 자른 2연발. 2발 연속, 8m 넘으면 약함', recoil: { up: 2.2 } }),
+  Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '소드오프', body: 12, head: 24, pellets: 8, pelletSpread: 6, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '총열 자른 2연발. 2발 연속, 7m 넘으면 약함', recoil: { up: 2.2 } }),
   // ── 보조 무기 (모든 클래스)
   Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 17, head: 34, rpm: 380, mag: 8, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
   Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 60, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
