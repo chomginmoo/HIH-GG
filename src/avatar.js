@@ -126,6 +126,7 @@ export class RemotePlayer {
       face: new THREE.MeshLambertMaterial({ map: faceTex(tone, hair) }),
       side: new THREE.MeshLambertMaterial({ map: sideTex(tone, hair) }),
       back: new THREE.MeshLambertMaterial({ map: backTex(hair) }),
+      band: new THREE.MeshLambertMaterial({ color: 0xff4a3d, emissive: 0x220000 }), // 팀전 팔띠
     };
     this.mats = M;
 
@@ -183,10 +184,23 @@ export class RemotePlayer {
     const sleeve = box(0.15, 0.15, len * 0.55, M.sleeve, [0, 0, -len * 0.275]);
     const hand = box(0.13, 0.13, len * 0.45 + 0.05, M.skin, [0, 0, -len * 0.55 - (len * 0.45) / 2 + 0.02]);
     piv.add(sleeve, hand);
+    // 팀 팔띠: 소매 가운데에 한 줄
+    const band = box(0.17, 0.17, 0.08, M.band, [0, 0, -len * 0.3]);
+    band.userData.band = true; band.visible = this.team === 0 || this.team === 1;
+    piv.add(band);
     // -Z 로 뻗은 팔을 목표 쪽으로 돌린다
     const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
     piv.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
     return piv;
+  }
+
+  // 팀 (0 빨강, 1 파랑, -1 개인전): 팔띠 색
+  setTeam(t) {
+    if (t === this.team) return;
+    this.team = t;
+    const on = t === 0 || t === 1;
+    if (on) { this.mats.band.color.setHex(t === 0 ? 0xff4a3d : 0x3d8bff); this.mats.band.emissive.setHex(t === 0 ? 0x220000 : 0x000a22); }
+    this.root.traverse((o) => { if (o.userData.band) o.visible = on; });
   }
 
   // 들고 있는 무기 바꾸기 (url = 모델 파일)
@@ -296,6 +310,15 @@ export class RemotePlayer {
         if (this.stepDist > stride / 2) { this.stepDist = 0; this.events.push('step'); }
       }
     }
+
+    // 다른 사람의 재장전·점프·착지 소리용
+    const f = this.flags;
+    if (this._pf !== undefined && !this.dead) {
+      if ((f & 16) && !(this._pf & 16)) this.events.push('reload');
+      if (!(f & 1) && (this._pf & 1) && this.vel.y > 2) this.events.push('jump');
+      if ((f & 1) && !(this._pf & 1)) this.events.push('land');
+    }
+    this._pf = f;
 
     // 몸 방향
     this.root.position.copy(this.pos);

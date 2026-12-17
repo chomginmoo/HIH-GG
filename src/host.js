@@ -9,8 +9,11 @@ export const RESPAWN_MS = 3000;
 export const PROTECT_MS = 2000;
 export const COUNTDOWN_MS = 3000;
 export const RESULT_MS = 10000;
-export const TARGETS = [10, 25, 40];
+export const TARGETS = { ffa: [10, 25, 40], tdm: [30, 50, 75] };
 export const TIMES = [5, 8, 10, 15];
+export const DEFAULTS = { ffa: { target: 25, time: 8 }, tdm: { target: 50, time: 10 } };
+export const TEAM_MAX = 4;        // 팀전은 4대 4까지
+export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1킬 하는 팀 승
 export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
 export const FALL_CREDIT_MS = 3000; // 맞고 3초 안에 바다에 떨어지면 때린 사람의 킬
 
@@ -18,7 +21,9 @@ export class HostMatch {
   constructor(io) {
     this.io = io;
     this.players = new Map();
-    this.cfg = { target: 25, time: 8 };
+    this.cfg = { mode: 'ffa', target: 25, time: 8 };
+    this.teamK = [0, 0];
+    this.overtime = false;
     this.phase = 'lobby';
     this.phaseEnd = 0;
     this.lastBroadcast = 0;
@@ -33,7 +38,7 @@ export class HostMatch {
     if (p) { p.nick = nick; return p; }
     const lo = cleanLoadout(loadout);
     const maxHp = CLASSES[lo.c].hp;
-    p = { id, nick, lo, nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
+    p = { id, nick, lo, team: this.smallerTeam(), nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
     this.players.set(id, p);
     // 경기 중에 들어오면 바로 부활해서 참여
     if (this.phase === 'play' || this.phase === 'countdown') this.spawn(p, this.phase === 'play');
@@ -62,6 +67,26 @@ export class HostMatch {
     p.maxHp = CLASSES[lo.c].hp;
   }
 
+  get tdm() { return this.cfg.mode === 'tdm'; }
+  // 사람이 적은 팀 (같으면 빨강). 들어온 순서대로 번갈아 들어가게 됨
+  smallerTeam() {
+    const n = [0, 0];
+    for (const p of this.players.values()) n[p.team]++;
+    return n[1] < n[0] ? 1 : 0;
+  }
+  // 같은 팀이면 true (개인전에서는 늘 false)
+  ally(a, b) { return this.tdm && a && b && a !== b && a.team === b.team; }
+  // 대기실에서 팀 바꾸기 (상대 팀이 4명이면 안 됨)
+  setTeam(id, team) {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'lobby' || (team !== 0 && team !== 1) || p.team === team) return false;
+    let n = 0; for (const q of this.players.values()) if (q.team === team) n++;
+    if (n >= TEAM_MAX) return false;
+    p.team = team;
+    this.broadcast();
+    return true;
+  }
+
   setNick(id, nick) { const p = this.players.get(id); if (p) { p.nick = nick; this.broadcast(); } }
   setReady(id, on) {
     const p = this.players.get(id);
@@ -71,7 +96,13 @@ export class HostMatch {
   }
   setCfg(c) {
     if (this.phase !== 'lobby') return;
-    if (TARGETS.includes(c.target)) this.cfg.target = c.target;
+    if ((c.mode === 'ffa' || c.mode === 'tdm') && c.mode !== this.cfg.mode) {
+      // 모드를 바꾸면 목표·시간은 그 모드 기본값으로
+      this.cfg = { mode: c.mode, ...DEFAULTS[c.mode] };
+      this.broadcast();
+      return;
+    }
+    if (TARGETS[this.cfg.mode].includes(c.target)) this.cfg.target = c.target;
     if (TIMES.includes(c.time)) this.cfg.time = c.time;
     this.broadcast();
   }
@@ -88,6 +119,8 @@ export class HostMatch {
     this.phase = 'countdown';
     this.phaseEnd = this.now() + COUNTDOWN_MS;
     this.result = null;
+    this.teamK = [0, 0];
+    this.overtime = false;
     const used = [];
     for (const p of this.players.values()) {
       Object.assign(p, { k: 0, d: 0, h: 0, streak: 0, best: 0, lastShot: -1, lastShotT: -1e9 });
@@ -103,11 +136,13 @@ export class HostMatch {
     const S = this.io.spawns;
     const others = [];
     for (const p of this.players.values()) {
-      if (p.id === id || !p.alive) continue;
+      if (p.id === id || !p.alive || this.ally(p, this.players.get(id))) continue;
       const pos = this.io.posOf(p.id);
       if (pos) others.push(pos);
     }
-    for (const i of used) others.push([S[i].x, S[i].y || 0, S[i].z]);
+    // 경기 시작 때 이미 고른 자리: 개인전은 모두, 팀전은 상대 팀 자리만 피함
+    const me = this.players.get(id);
+    for (const u of used) if (!this.tdm || !me || u.team !== me.team) others.push([S[u.i].x, S[u.i].y || 0, S[u.i].z]);
     if (!others.length) return Math.floor(Math.random() * S.length);
     const vis = this.io.visible;
     const near = S.map((s) => {
@@ -117,7 +152,7 @@ export class HostMatch {
     });
     const ok = [];
     S.forEach((s, i) => {
-      if (used.includes(i) || near[i] < SAFE_DIST) return;
+      if (used.some((u) => u.i === i) || near[i] < SAFE_DIST) return;
       if (vis) {
         const head = [s.x, (s.y || 0) + 1.6, s.z];
         for (const o of others) if (vis([o[0], (o[1] || 0) + 1.6, o[2]], head)) return;
@@ -132,7 +167,7 @@ export class HostMatch {
 
   spawn(p, protect = true, used) {
     const idx = this.pickSpawn(p.id, used);
-    if (used) used.push(idx);
+    if (used) used.push({ i: idx, team: p.team });
     if (p.nextLo) this.applyLoadout(p, p.nextLo);
     p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null;
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
@@ -147,6 +182,7 @@ export class HostMatch {
     const A = this.players.get(shooterId), V = this.players.get(hit && hit.v);
     const def = hit && WEAPONS[hit.w];
     if (!A || !V || !def || A === V) { this.rejected.other++; return false; }
+    if (this.ally(A, V)) { this.rejected.team = (this.rejected.team || 0) + 1; return false; }
     if (!slotsOf(A.lo).includes(hit.w)) { this.rejected.weapon = (this.rejected.weapon || 0) + 1; return false; }
     if (this.phase !== 'play') { this.rejected.phase++; return false; }
     if (!A.alive || !V.alive) { this.rejected.dead++; return false; }
@@ -179,6 +215,13 @@ export class HostMatch {
     const msg = { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak };
     if (fell) msg.f = 1;
     this.io.send('kill', msg);
+    if (this.tdm) {
+      this.teamK[A.team]++;
+      this.broadcast(true);
+      if (this.overtime) this.finish('연장전 첫 킬');
+      else if (this.teamK[A.team] >= this.cfg.target) this.finish();
+      return;
+    }
     this.broadcast(true);
     if (A.k >= this.cfg.target) this.finish();
   }
@@ -211,8 +254,13 @@ export class HostMatch {
     const r = this.ranking();
     const best = (key) => r.reduce((m, p) => (p[key] > (m ? m[key] : 0) ? p : m), null);
     const mvp = r[0], head = best('h'), streak = best('best');
+    // 팀전: 킬이 많은 팀 (같으면 -1 = 무승부)
+    const winTeam = this.teamK[0] > this.teamK[1] ? 0 : this.teamK[1] > this.teamK[0] ? 1 : -1;
     this.result = {
       reason,
+      mode: this.cfg.mode,
+      ts: this.teamK.slice(),
+      winTeam: this.tdm ? winTeam : null,
       win: mvp ? mvp.id : null,
       mvp: mvp ? [mvp.id, mvp.k] : null,
       head: head ? [head.id, head.h] : null,
@@ -232,7 +280,13 @@ export class HostMatch {
       this.broadcast(true);
     } else if (this.phase === 'play') {
       for (const p of this.players.values()) if (!p.alive && p.respawnAt && t >= p.respawnAt) this.spawn(p, true);
-      if (t >= this.phaseEnd) this.finish('시간 종료');
+      if (t >= this.phaseEnd) {
+        if (this.tdm && !this.overtime && this.teamK[0] === this.teamK[1]) {
+          this.overtime = true;
+          this.phaseEnd = t + OVERTIME_MS;
+          this.broadcast(true);
+        } else this.finish(this.overtime ? '연장전 끝 · 무승부' : '시간 종료');
+      }
     } else if (this.phase === 'result' && t >= this.phaseEnd) {
       this.phase = 'lobby';
       this.result = null;
@@ -249,7 +303,9 @@ export class HostMatch {
       ph: this.phase,
       left: this.phaseEnd ? Math.max(0, this.phaseEnd - this.now()) : 0,
       cfg: this.cfg,
-      list: [...this.players.values()].map((p) => [p.id, p.nick, p.k, p.d, p.h, p.alive ? 1 : 0, p.ready ? 1 : 0]),
+      ts: this.teamK,
+      ot: this.overtime ? 1 : 0,
+      list: [...this.players.values()].map((p) => [p.id, p.nick, p.k, p.d, p.h, p.alive ? 1 : 0, p.ready ? 1 : 0, p.team]),
       res: this.result,
     });
   }

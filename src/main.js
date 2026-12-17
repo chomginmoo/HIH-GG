@@ -148,6 +148,46 @@ document.addEventListener('pointerlockerror', () => {
 });
 $('lockPrompt').addEventListener('click', requestLock);
 
+// ── 채팅 (5단계): Enter 전체, T 팀 (팀전). 방 안에서만
+let chatOpen = false, chatTeam = false, lastChatAt = 0;
+const chatInput = $('chatInput');
+function openChat(team) {
+  if (mode !== 'room' || !net) return;
+  chatOpen = true; chatTeam = team && isTdm();
+  keys.clear(); mouse.left = false;
+  $('chatMode').textContent = chatTeam ? '팀' : '전체';
+  $('chatMode').classList.toggle('team', chatTeam);
+  show('chatBox', true);
+  chatInput.value = '';
+  chatInput.focus();
+  setTimeout(() => { if (chatInput.value.length <= 1 && /^[tTㅅ\n]?$/.test(chatInput.value)) chatInput.value = ''; }, 0);
+}
+function closeChat() { chatOpen = false; show('chatBox', false); chatInput.blur(); }
+function sendChat() {
+  const m = chatInput.value.replace(/\s+/g, ' ').trim().slice(0, 80);
+  closeChat();
+  if (!m || !net) return;
+  const now = performance.now();
+  if (now - lastChatAt < 600) { hud.chat('', '조금 천천히 보내 주세요', -1, false, true); return; }
+  lastChatAt = now;
+  const d = { m, tm: chatTeam ? 1 : 0 };
+  if (chatTeam) { for (const r of remotes.values()) if (ally(r.id)) net.sendGame('chat', d, r.id); }
+  else net.sendGame('chat', d);
+  hud.chat(nick, m, teamOf(me()), chatTeam);
+}
+function onChat(d, from) {
+  if (!d || typeof d.m !== 'string' || mode !== 'room') return;
+  const m = d.m.replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!m || (d.tm && !ally(from))) return;
+  hud.chat(nickOf(from), m, teamOf(from), !!d.tm);
+}
+chatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendChat(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeChat(); }
+});
+chatInput.addEventListener('blur', () => { if (chatOpen) closeChat(); });
+
 // ── 화면(메뉴) 전환
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 
@@ -176,13 +216,14 @@ $('btnReady').addEventListener('click', () => {
   toHost('ready', { on: myReady });
   renderLobby();
 });
-for (const [id, key] of [['cfgTarget', 'target'], ['cfgTime', 'time']]) {
+for (const [id, key] of [['cfgTarget', 'target'], ['cfgTime', 'time'], ['cfgMode', 'mode']]) {
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !isHost || !host) return;
-    host.setCfg({ ...host.cfg, [key]: +b.dataset.v });
+    host.setCfg({ ...host.cfg, [key]: key === 'mode' ? b.dataset.v : +b.dataset.v });
   });
 }
+$('btnTeam').addEventListener('click', () => { const t = teamOf(me()); if (t === 0 || t === 1) toHost('team', { t: 1 - t }); });
 $('btnSettings').addEventListener('click', () => openSettings());
 $('btnHelp').addEventListener('click', () => show('help', true));
 $('btnHelpClose').addEventListener('click', closeOverlay);
@@ -516,6 +557,7 @@ function leaveRoom() {
   isHost = false; hostId = null; host = null; match = null; peerLo.clear();
   dead = false; protectUntil = 0; myReady = false;
   for (const id of ['lobby', 'result']) show(id, false);
+  closeChat(); $('chatLog').innerHTML = '';
   $('countdown').classList.add('hidden'); $('death').classList.add('hidden');
 }
 
@@ -538,6 +580,13 @@ function nickOf(id) {
   return row ? row[1] : '???';
 }
 const skinOf = (id) => (id === me() ? mySkin : (net && net.peers.get(id)?.hello?.skin) || 0);
+// 팀 데스매치 (5단계)
+const isTdm = () => mode === 'room' && !!match && match.cfg.mode === 'tdm';
+const rowOf = (id) => (match ? match.list.find((r) => r[0] === id) : null);
+// 팀전이면 0 빨강 / 1 파랑, 개인전이면 -1
+function teamOf(id) { if (!isTdm()) return -1; const r = rowOf(id); return r && (r[7] === 0 || r[7] === 1) ? r[7] : -1; }
+const ally = (id) => isTdm() && id !== me() && teamOf(id) >= 0 && teamOf(id) === teamOf(me());
+const TEAM_NAME = ['빨강', '파랑'];
 
 // 호스트가 보내는 메시지: 모두에게 보내고 나에게도 바로 적용
 function hostSend(t, d, to) {
@@ -556,10 +605,12 @@ function hostRecv(t, d, from) {
   if (t === 'hit') host.onHit(from, d);
   else if (t === 'ready') host.setReady(from, d.on);
   else if (t === 'fell') host.onFell(from);
+  else if (t === 'team') host.setTeam(from, d.t | 0);
 }
 
 function onGame(t, d, from) {
-  if (isHost && (t === 'hit' || t === 'ready' || t === 'fell')) { hostRecv(t, d, from); return; }
+  if (t === 'chat') { onChat(d, from); return; }
+  if (isHost && (t === 'hit' || t === 'ready' || t === 'fell' || t === 'team')) { hostRecv(t, d, from); return; }
   // 체력·처치·부활·경기 상태는 호스트가 보낸 것만 믿음
   if (from !== hostId || !d || typeof d !== 'object') return;
   if (['hp', 'kill', 'spawn', 'match', 'lo'].includes(t)) applyGame(t, d);
@@ -597,8 +648,8 @@ function applyGame(t, d) {
     }
   } else if (t === 'kill') {
     const mine = !!d.k && d.k === me(), victim = d.v === me();
-    if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim);
-    else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim);
+    if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim, teamOf(d.v));
+    else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
     if (mine) {
       hud.hitmarker('kill'); audio.play('kill');
       if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
@@ -649,7 +700,8 @@ function onPhase(prev, ph) {
     show('pause', false); show('lockPrompt', false);
     show('result', true);
     if (document.pointerLockElement) document.exitPointerLock();
-    const win = match.res && match.res.win === me();
+    const res = match.res || {};
+    const win = res.mode === 'tdm' ? res.winTeam === (rowOf(me()) || [])[7] : res.win === me();
     audio.play(win ? 'win' : 'lose');
   } else if (ph === 'lobby') {
     show('result', false);
@@ -666,17 +718,27 @@ function renderLobby() {
   if (!net || mode !== 'room') return;
   $('lbCode').textContent = net.code;
   const pings = new Map(net.list().map((p) => [p.id, p.ping]));
-  const rows = match ? match.list : [[me(), nick, 0, 0, 0, 1, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0])];
+  const rows = match ? match.list.slice() : [[me(), nick, 0, 0, 0, 1, 0, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0, 0])];
+  const tdm = !!match && match.cfg.mode === 'tdm';
+  if (tdm) rows.sort((a, b) => a[7] - b[7]);
   const html = rows.map((r) => {
-    const [id, n, , , , , ready] = r;
+    const [id, n, , , , , ready, team] = r;
+    const tc = tdm ? `<td class="team t${team}">${TEAM_NAME[team] || ''}</td>` : '<td class="team">—</td>';
     const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
     const st = id === hostId ? '<td class="hostTag">방장</td>' : ready ? '<td class="ready">준비 완료</td>' : '<td class="wait">기다리는 중</td>';
     const pg = id === me() ? '<td>나</td>' : pings.get(id) ? `<td class="${pingColor(pings.get(id))}">${pings.get(id)}ms</td>` : '<td>…</td>';
-    return `<tr class="${id === me() ? 'me' : ''}"><td><i style="background:${c}"></i>${escapeHtml(n)}</td>${st}${pg}</tr>`;
+    return `<tr class="${id === me() ? 'me' : ''}"><td><i style="background:${c}"></i>${escapeHtml(n)}</td>${tc}${st}${pg}</tr>`;
   }).join('');
   const tb = $('lbRows');
   if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
-  const cfg = (match && match.cfg) || { target: 25, time: 8 };
+  const cfg = (match && match.cfg) || { mode: 'ffa', target: 25, time: 8 };
+  // 목표 킬 버튼: 개인전 10/25/40, 팀전 30/50/75
+  const tv = cfg.mode === 'tdm' ? [30, 50, 75] : [10, 25, 40];
+  [...$('cfgTarget').children].forEach((b, i) => { b.dataset.v = tv[i]; b.textContent = tv[i]; });
+  for (const b of $('cfgMode').children) b.classList.toggle('on', b.dataset.v === cfg.mode);
+  $('lbMode').textContent = tdm ? '팀 데스매치' : '개인전';
+  $('btnTeam').classList.toggle('hidden', !tdm);
+  if (tdm) $('btnTeam').textContent = `${TEAM_NAME[1 - (teamOf(me()) === 1 ? 1 : 0)]} 팀으로 옮기기`;
   for (const b of $('cfgTarget').children) b.classList.toggle('on', +b.dataset.v === cfg.target);
   for (const b of $('cfgTime').children) b.classList.toggle('on', +b.dataset.v === cfg.time);
   $('lbCfg').classList.toggle('locked', !isHost);
@@ -692,18 +754,24 @@ function renderLobby() {
     btn.disabled = false;
     btn.textContent = myReady ? '준비 완료 (취소)' : '준비';
     btn.classList.toggle('on', myReady);
-    $('lbStatus').textContent = `방장이 목표 ${cfg.target}킬 · ${cfg.time}분으로 정했어요. ${myReady ? '방장이 시작하길 기다리는 중…' : '[준비]를 눌러 주세요.'}`;
+    $('lbStatus').textContent = `방장이 ${tdm ? '팀 데스매치' : '개인전'} · 목표 ${tdm ? '팀 ' : ''}${cfg.target}킬 · ${cfg.time}분으로 정했어요. ${myReady ? '방장이 시작하길 기다리는 중…' : '[준비]를 눌러 주세요.'}`;
   }
 }
 
 function renderResult() {
   if (!match || !match.res) return;
   const res = match.res, list = sortedList();
-  const win = res.win === me();
-  $('resTitle').textContent = win ? '1등! 승리했어요' : `${nickOf(res.win)} 승리`;
+  const tdm = res.mode === 'tdm';
+  const myTeam = (rowOf(me()) || [])[7];
+  const win = tdm ? res.winTeam === myTeam : res.win === me();
+  if (tdm) {
+    $('resTitle').textContent = res.winTeam < 0 ? '무승부' : win ? `${TEAM_NAME[res.winTeam]} 팀 승리! 이겼어요` : `${TEAM_NAME[res.winTeam]} 팀 승리`;
+    $('resTeams').innerHTML = `<span class="t0">${res.ts[0]}</span><small>빨강 : 파랑</small><span class="t1">${res.ts[1]}</span>`;
+  } else $('resTitle').textContent = win ? '1등! 승리했어요' : `${nickOf(res.win)} 승리`;
+  $('resTeams').classList.toggle('hidden', !tdm);
   $('resTitle').className = win ? 'win' : '';
-  $('resReason').textContent = res.reason || `${match.cfg.target}킬 먼저 달성`;
-  $('resRows').innerHTML = list.map((r, i) => `<tr class="${r[0] === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:#${SKINS[skinOf(r[0]) % SKINS.length].shirt.toString(16).padStart(6, '0')}"></i>${escapeHtml(r[1])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+  $('resReason').textContent = res.reason || `${tdm ? '팀 ' : ''}${match.cfg.target}킬 먼저 달성`;
+  $('resRows').innerHTML = list.map((r, i) => `<tr class="${r[0] === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:#${SKINS[skinOf(r[0]) % SKINS.length].shirt.toString(16).padStart(6, '0')}"></i><span class="${tdm ? 't' + r[7] : ''}">${escapeHtml(r[1])}</span></td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
   const aw = (label, v, unit) => `<div><small>${label}</small><b>${v && v[1] > 0 ? escapeHtml(nickOf(v[0])) : '—'}</b><span>${v && v[1] > 0 ? v[1] + unit : ''}</span></div>`;
   $('resAwards').innerHTML = aw('MVP (최다 킬)', res.mvp, '킬') + aw('머리 명중왕', res.head, '번') + aw('최장 연속 처치', res.streak, '연속');
 }
@@ -722,7 +790,10 @@ function updateMatchHud() {
     $('mTimer').classList.toggle('low', ph === 'play' && sec <= 30);
     const list = sortedList();
     const top = list[0], mine = list.find((r) => r[0] === me());
-    const txt = top ? (top[0] === me() ? `<b>1등 나 ${top[2]}</b>` : `1등 ${escapeHtml(top[1])} ${top[2]} · <b>나 ${mine ? mine[2] : 0}</b>`) + ` / 목표 ${match.cfg.target}` : '';
+    const ts = match.ts || [0, 0];
+    const txt = match.cfg.mode === 'tdm'
+      ? `<span class="tsc t0">${ts[0]}</span> : <span class="tsc t1">${ts[1]}</span> <small>/ 목표 ${match.cfg.target}</small>${match.ot ? '<span class="ot">연장전 · 먼저 1킬 하는 팀 승리</span>' : ''}`
+      : top ? (top[0] === me() ? `<b>1등 나 ${top[2]}</b>` : `1등 ${escapeHtml(top[1])} ${top[2]} · <b>나 ${mine ? mine[2] : 0}</b>`) + ` / 목표 ${match.cfg.target}` : '';
     const el = $('mScore'); if (el._h !== txt) { el._h = txt; el.innerHTML = txt; }
   }
   const cd = $('countdown');
@@ -779,12 +850,17 @@ function remoteShot(id, d) {
 function updateRemotes(dt) {
   const t = performance.now();
   for (const r of remotes.values()) {
+    r.setTeam(teamOf(r.id));
     r.update(dt, t);
     for (const ev of r.events) {
-      if (ev === 'step' && state === 'play') {
-        const dist = camera.position.distanceTo(r.pos);
-        if (dist < 30) audio.playStepAt(world.surfaceAt(r.pos.x, r.pos.y, r.pos.z), r.sprinting ? 1.1 : 0.8, dist, panOf(r.pos.x, r.pos.z));
-      }
+      if (state !== 'play') continue;
+      const dist = camera.position.distanceTo(r.pos), pan = panOf(r.pos.x, r.pos.z);
+      if (ev === 'step') {
+        if (dist < 30) audio.playStepAt(world.surfaceAt(r.pos.x, r.pos.y, r.pos.z), r.sprinting ? 1.1 : 0.8, dist, pan);
+      } else if (ev === 'land') {
+        if (dist < 30) audio.playStepAt(world.surfaceAt(r.pos.x, r.pos.y, r.pos.z), 1.3, dist, pan);
+      } else if (ev === 'jump') { if (dist < 25) audio.playAt('jump', dist, pan); }
+      else if (ev === 'reload') { if (dist < 25) audio.playAt('magOut', dist * 1.3, pan); }
     }
     r.events.length = 0;
   }
@@ -797,14 +873,23 @@ function updateBoard(on) {
   const pings = new Map((net ? net.list() : []).map((p) => [p.id, p.ping]));
   const rows = sortedList();
   $('bdCode').textContent = net ? net.code : '';
-  $('bdCount').textContent = `${rows.length}/${MAX_PLAYERS}명 · 목표 ${match ? match.cfg.target : 25}킬`;
+  const tdm = isTdm();
+  $('bdCount').textContent = `${rows.length}/${MAX_PLAYERS}명 · ${tdm ? '팀 데스매치 · 목표 팀 ' : '목표 '}${match ? match.cfg.target : 25}킬`;
   const tb = $('bdRows');
-  const html = rows.map((r, i) => {
+  if (tdm) rows.sort((a, b) => a[7] - b[7]);
+  let lastTeam = -1, rank = 0;
+  const html = rows.map((r) => {
+    let head = '';
+    if (tdm && r[7] !== lastTeam) {
+      lastTeam = r[7]; rank = 0;
+      head = `<tr class="teamHead t${r[7]}"><td colspan="6">${TEAM_NAME[r[7]]} 팀 · ${(match.ts || [0, 0])[r[7]]}킬</td></tr>`;
+    }
+    const i = rank++;
     const [id, n, k, d, h] = r;
     const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
     const pg = pings.get(id);
     const ping = id === me() ? '<td>나</td>' : pg ? `<td class="${pingColor(pg)}">${pg}</td>` : '<td>…</td>';
-    return `<tr class="${id === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${c}"></i>${escapeHtml(n)}${id === hostId ? ' <small>방장</small>' : ''}</td><td>${k}</td><td>${d}</td><td>${h}</td>${ping}</tr>`;
+    return `${head}<tr class="${id === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${c}"></i>${escapeHtml(n)}${id === hostId ? ' <small>방장</small>' : ''}</td><td>${k}</td><td>${d}</td><td>${h}</td>${ping}</tr>`;
   }).join('');
   if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
 }
@@ -966,7 +1051,12 @@ function playFrame(dt, now) {
   lastFrameDx = mouse.dx; lastFrameDy = mouse.dy;
   mouse.dx = 0; mouse.dy = 0;
 
-  const can = active && !frozen;
+  const can = active && !frozen && !chatOpen;
+  if (active && !chatOpen && mode === 'room') {
+    if (pressed.has('Enter') || pressed.has('NumpadEnter')) openChat(false);
+    else if (pressed.has('KeyT')) openChat(true);
+  }
+  hud.chatFade(chatOpen);
   const fire = can && inp.trigger;
   const adsWant = can && inp.ads && !gun.reloading && !gun.melee;
   const sprintWant = can && inp.sprint && !fire && !adsWant;
@@ -1094,7 +1184,8 @@ function playFrame(dt, now) {
       const d = [top.x - eye[0], top.y - 0.25 - eye[1], top.z - eye[2]];
       const dist = Math.hypot(d[0], d[1], d[2]) || 1;
       const hit = world.raycast(eye, [d[0] / dist, d[1] / dist, d[2] / dist], dist);
-      return { id: 'p:' + r.id, cls: 'player', name: r.nick, pos: top, visible: r.alive && !hit && dist < 90, dist: dist * 0.6 };
+      const mate = ally(r.id);
+      return { id: 'p:' + r.id, cls: 'player', name: r.nick, team: teamOf(r.id), pos: top, visible: r.alive && (mate ? dist < 150 : !hit && dist < 90), dist: mate ? Math.min(dist, 40) * 0.6 : dist * 0.6 };
     }), camera, window.innerWidth, window.innerHeight);
   } else hud.updateLabels(targets.map((t) => {
     const top = tmpV.set(t.pos.x, t.pos.y + t.jumpY + t.height + 0.25, t.pos.z).clone();
@@ -1193,7 +1284,7 @@ function shoot(gst, now) {
   const [f, rt, up] = aimVectors();
   const spread = gun.spread(gst);
   const o = [camera.position.x, camera.position.y, camera.position.z];
-  const tg = mode === 'room' ? [...remotes.values()] : targets;
+  const tg = mode === 'room' ? [...remotes.values()].filter((r) => !ally(r.id)) : targets;
   // 산탄: 조준 방향(퍼짐 적용)을 가운데로 pellets 알이 다시 퍼짐
   const center = spreadDir(f, rt, up, spread);
   const n = gunDef.pellets;
@@ -1227,7 +1318,7 @@ function swing(now) {
   stats.shots++;
   const [f, rt, up] = aimVectors();
   const o = [camera.position.x, camera.position.y, camera.position.z];
-  const tg = mode === 'room' ? [...remotes.values()] : targets;
+  const tg = mode === 'room' ? [...remotes.values()].filter((r) => !ally(r.id)) : targets;
   const res = traceMelee(world, tg, o, f, rt, up, gunDef);
   netShot({ e: r3(res.point || [o[0] + f[0] * 2, o[1] + f[1] * 2, o[2] + f[2] * 2]), k: 'melee' });
   vm.swing();
@@ -1273,6 +1364,7 @@ const BF = {
   get net() { return net; }, remotes, get mode() { return mode; },
   get host() { return host; }, get match() { return match; }, get dead() { return dead; }, get hp() { return hp; },
   get protectUntil() { return protectUntil; }, get myId() { return me(); },
+  chat: (m, team) => { openChat(!!team); chatInput.value = m; sendChat(); }, teamOf: (id) => teamOf(id),
   ready: () => $('btnReady').click(),
 };
 window.BF = BF;

@@ -281,3 +281,32 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 .csBar small { font-size: 12px; color: #aab8ca; text-align: right; font-variant-numeric: tabular-nums; }
 #csKill { margin-top: 12px; font-size: 13px; line-height: 1.6; color: #c9d6e8; }
 #csKill b { color: #fff; }
+
+/* ── 5단계: 팀 색, 채팅 */
+:root { --red: #ff5a4f; --blue: #4aa8ff; }
+.t0 { color: var(--red) !important; } .t1 { color: var(--blue) !important; }
+.kf .tn { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
+.tlabel.t0 span { color: #ffb3ad; } .tlabel.t1 span { color: #b3d9ff; }
+.tlabel.t0 .bar i { background: var(--red); } .tlabel.t1 .bar i { background: var(--blue); }
+.tlabel.t0 span::before, .tlabel.t1 span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; background: currentColor; }
+#mScore .tsc { font-size: 22px; font-weight: 900; }
+#mScore .ot { display: block; color: #ffd84d; font-size: 12px; }
+#board tr.teamHead td { padding-top: 12px; font-size: 13px; border-bottom: 2px solid currentColor; }
+#board { width: 420px; }
+.lbTable td.team { font-weight: 800; }
+#btnTeam { align-self: flex-start; }
+.resTeams { text-align: center; font-size: 28px; font-weight: 900; margin: 2px 0 6px; }
+.resTeams small { font-size: 14px; color: #9fb0c6; margin: 0 10px; }
+
+#chat { position: absolute; left: 18px; bottom: 112px; width: 380px; font-size: 13px; pointer-events: none; }
+#chatLog { max-height: 190px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+#chat.open #chatLog { overflow-y: auto; background: rgba(15, 22, 34, 0.45); border-radius: 6px; padding: 4px; pointer-events: auto; }
+.cl { padding: 2px 8px; border-radius: 4px; background: rgba(15, 22, 34, 0.5); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); transition: opacity 0.6s; line-height: 1.4; word-break: break-all; }
+.cl b { margin-right: 6px; color: #ffd84d; }
+.cl.sys { color: #c9d6e8; font-style: italic; }
+.cl.old { opacity: 0; }
+#chat.open .cl.old { opacity: 1; }
+#chatBox { display: flex; align-items: center; gap: 6px; margin-top: 4px; pointer-events: auto; }
+#chatBox small { font-weight: 800; padding: 6px 8px; border-radius: 6px; background: rgba(255, 216, 77, 0.9); color: #1b2638; }
+#chatBox small.team { background: #2e6fb0; color: #fff; }
+#chatInput { flex: 1; font: inherit; font-size: 14px; color: #fff; padding: 7px 10px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(15, 22, 34, 0.8); outline: none; }

@@ -29,6 +29,7 @@
     <div id="matchInfo" class="hidden"><div id="mTimer">8:00</div><div id="mScore"></div></div>
   </div>
   <div id="killfeed"></div>
+  <div id="chat"><div id="chatLog"></div><div id="chatBox" class="hidden"><small id="chatMode">전체</small><input id="chatInput" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Enter 보내기 · Esc 취소"></div></div>
   <div id="bl">
     <div id="className">돌격병</div>
     <div class="hpRow"><div id="hpNum">100</div><div class="hpBar"><div id="hpFill"></div></div></div>
@@ -90,7 +91,7 @@
       <button id="btnSettings">설정</button>
       <button id="btnHelp">조작법</button>
     </div>
-    <p class="ver">4단계 · 클래스 5종 · 총 16종</p>
+    <p class="ver">5단계 · 팀 데스매치 · 채팅</p>
   </div>
 </div>
 
@@ -145,9 +146,10 @@
       <div><kbd>Q</kbd><kbd>휠</kbd><span>직전 무기 / 무기 넘기기</span></div>
       <div><kbd>B</kbd><span>클래스·무기 바꾸기</span></div>
       <div><kbd>Tab</kbd><span>기록·참가자 보기 (누르고 있기)</span></div>
+      <div><kbd>Enter</kbd><kbd>T</kbd><span>채팅 / 팀 채팅 (팀전)</span></div>
       <div><kbd>Esc</kbd><span>메뉴</span></div>
     </div>
-    <p class="dim">머리를 맞히면 데미지가 2배입니다. 방을 만들면 5자리 코드가 나오고, 친구는 그 코드로 들어옵니다(최대 8명). 대기실에서 모두 준비하면 방장이 개인전을 시작합니다. 죽으면 3초 뒤 부활하고, 부활 후 2초는 무적입니다(총을 쏘면 풀림). 맵은 화물항입니다. 파란 점프대를 밟으면 표시된 곳으로 날아가고, 바다에 빠지면 죽은 것으로 칩니다(맞은 지 3초 안이면 때린 사람의 킬). 클래스는 5가지(돌격병·돌파병·중화기병·저격수·근접전병)이고 클래스마다 체력과 이동 속도가 다릅니다. 경기 중에 바꾸면 다음 부활 때 적용됩니다.</p>
+    <p class="dim">머리를 맞히면 데미지가 2배입니다. 방을 만들면 5자리 코드가 나오고, 친구는 그 코드로 들어옵니다(최대 8명). 대기실에서 모두 준비하면 방장이 개인전이나 팀 데스매치(빨강·파랑, 같은 팀은 데미지 없음)를 시작합니다. 죽으면 3초 뒤 부활하고, 부활 후 2초는 무적입니다(총을 쏘면 풀림). 맵은 화물항입니다. 파란 점프대를 밟으면 표시된 곳으로 날아가고, 바다에 빠지면 죽은 것으로 칩니다(맞은 지 3초 안이면 때린 사람의 킬). 클래스는 5가지(돌격병·돌파병·중화기병·저격수·근접전병)이고 클래스마다 체력과 이동 속도가 다릅니다. 경기 중에 바꾸면 다음 부활 때 적용됩니다.</p>
     <p class="dim credit">총 모델: Quaternius · Ultimate Gun Pack (CC0) · 그래픽 라이브러리: three.js · 접속: Trystero</p>
     <button id="btnHelpClose" class="primary">닫기</button>
   </div>
@@ -157,12 +159,14 @@
 <div id="lobby" class="screen hidden">
   <div class="panel wide">
     <div class="lbHead">
-      <h2>대기실 <small>개인전</small></h2>
+      <h2>대기실 <small id="lbMode">개인전</small></h2>
       <div class="lbCode"><small>방 코드</small><b id="lbCode">-----</b>
         <button id="btnLbCopy" class="mini">코드 복사</button><button id="btnLbLink" class="mini">초대 링크</button></div>
     </div>
-    <table class="lbTable"><thead><tr><th>이름</th><th>상태</th><th>핑</th></tr></thead><tbody id="lbRows"></tbody></table>
+    <table class="lbTable"><thead><tr><th>이름</th><th id="lbTeamTh">팀</th><th>상태</th><th>핑</th></tr></thead><tbody id="lbRows"></tbody></table>
+    <button id="btnTeam" class="mini hidden">팀 바꾸기</button>
     <div id="lbCfg">
+      <div class="set"><label>모드</label><div class="seg" id="cfgMode"><button data-v="ffa">개인전</button><button data-v="tdm">팀 데스매치</button></div></div>
       <div class="set"><label>목표 킬</label><div class="seg" id="cfgTarget"><button data-v="10">10</button><button data-v="25">25</button><button data-v="40">40</button></div></div>
       <div class="set"><label>제한 시간</label><div class="seg" id="cfgTime"><button data-v="5">5분</button><button data-v="8">8분</button><button data-v="10">10분</button><button data-v="15">15분</button></div></div>
     </div>
@@ -180,6 +184,7 @@
   <div class="panel wide">
     <h2 id="resTitle">경기 끝</h2>
     <p id="resReason" class="dim"></p>
+    <p id="resTeams" class="resTeams hidden"></p>
     <table class="lbTable resTable"><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>머리</th></tr></thead><tbody id="resRows"></tbody></table>
     <div class="awards" id="resAwards"></div>
     <p id="resBack" class="dim"></p>

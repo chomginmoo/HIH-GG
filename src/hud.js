@@ -87,12 +87,15 @@ export class Hud {
     if (this.nums.length > 24) { const n = this.nums.shift(); n.el.remove(); }
   }
 
-  killfeed(killer, gun, victim, head, me) {
+  // kt, vt: 팀전에서 처치한 사람·당한 사람의 팀 (0 빨강, 1 파랑, 없으면 개인전)
+  killfeed(killer, gun, victim, head, me, kt, vt) {
     const row = document.createElement('div');
     row.className = 'kf' + (me ? ' me' : '');
     const a = document.createElement('span'); a.textContent = killer;
     const g = document.createElement('span'); g.className = 'gun'; g.textContent = gun;
     const v = document.createElement('span'); v.textContent = victim;
+    if (kt === 0 || kt === 1) a.className = 'tn t' + kt;
+    if (vt === 0 || vt === 1) v.className = 'tn t' + vt;
     row.append(a, g);
     if (head) { const hs = document.createElement('span'); hs.className = 'hs'; hs.title = '머리'; row.append(hs); }
     row.append(v);
@@ -148,6 +151,8 @@ export class Hud {
       el.style.top = `${((1 - v.y) / 2) * h}px`;
       el.style.opacity = String(Math.max(0.35, Math.min(1, 1.6 - it.dist / 40)));
       if (el._lastName !== it.name) { el._lastName = it.name; el._name.textContent = it.name; }
+      const tc = it.team === 0 ? 't0' : it.team === 1 ? 't1' : '';
+      if (el._team !== tc) { el._team = tc; el.classList.remove('t0', 't1'); if (tc) el.classList.add(tc); }
       if (it.max) el._bar.style.width = `${(it.hp / it.max) * 100}%`;
     }
   }
@@ -180,6 +185,31 @@ export class Hud {
     this.el.kf.appendChild(row);
     while (this.el.kf.children.length > 5) this.el.kf.firstChild.remove();
     setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
+  }
+
+  // 채팅 한 줄. team: 보낸 사람 팀(팀전), teamOnly: 팀 채팅
+  chat(name, text, team, teamOnly, sys = false) {
+    const row = document.createElement('div');
+    row.className = 'cl' + (sys ? ' sys' : '');
+    if (!sys) {
+      const n = document.createElement('b');
+      n.textContent = (teamOnly ? '[팀] ' : '') + name;
+      if (team === 0 || team === 1) n.className = 't' + team;
+      row.append(n);
+    }
+    const t = document.createElement('span'); t.textContent = text;
+    row.append(t);
+    const log = $('chatLog');
+    log.appendChild(row);
+    while (log.children.length > 30) log.firstChild.remove();
+    row._at = performance.now();
+    log.scrollTop = log.scrollHeight;
+  }
+  // 채팅 줄은 8초 뒤 흐려짐 (입력 중에는 모두 보임)
+  chatFade(open) {
+    const now = performance.now();
+    $('chat').classList.toggle('open', open);
+    for (const r of $('chatLog').children) r.classList.toggle('old', now - r._at > 8000);
   }
 
   update(dt, camera, w, h) {
