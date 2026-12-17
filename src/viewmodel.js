@@ -16,6 +16,14 @@ function posesFor(ex, kind) {
       sprint: { x: 0.12, y: -0.19, z: -0.25, rx: 0.1, ry: 0.6, rz: -0.1 },
     };
   }
+  if (kind === 'rocket') {
+    // 어깨에 멘 통: 오른쪽 아래로 길게, 뒤쪽 끝은 화면 밖으로
+    return {
+      hip: { x: 0.2, y: -0.165, z: -0.17 - back, rx: 0.02, ry: 0.035, rz: 0 },
+      ads: { x: 0.125, y: -0.1 - sight * 0.4, z: -0.14 - back, rx: 0.01, ry: 0.012, rz: 0 },
+      sprint: { x: 0.16, y: -0.2, z: -0.12 - back, rx: -0.35, ry: 0.6, rz: 0.25 },
+    };
+  }
   const pistol = kind === 'pistol';
   return {
     hip: { x: pistol ? 0.13 : 0.15, y: pistol ? -0.13 : -0.125, z: Math.min(pistol ? -0.27 : -0.24, -0.09 - back), rx: 0, ry: pistol ? 0.03 : 0.06, rz: 0 },
@@ -93,7 +101,7 @@ export class ViewModel {
     if (this.model) this.kick.remove(this.model);
     this.model = model;
     this.kick.add(model);
-    this.poses = posesFor(ex, def.melee ? 'knife' : def.kind);
+    this.poses = posesFor(ex, def.melee ? 'knife' : def.rocket ? 'rocket' : def.kind);
     const m = ex.muzzle || [0, 0, -0.44];
     this.muzzle.position.set(m[0] * SCALE, m[1] * SCALE, m[2] * SCALE - 0.015);
     this.drawTime = def.draw || 0.35;

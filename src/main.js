@@ -17,6 +17,7 @@ import * as audio from './audio.js';
 import { Net, makeCode, cleanCode, validCode, preloadNet, MAX_PLAYERS } from './net.js';
 import { RemotePlayer, SKINS } from './avatar.js';
 import { HostMatch, RESPAWN_MS } from './host.js';
+import { Rockets, distToBox, splashDamage } from './rockets.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -51,6 +52,7 @@ scene.add(hemi, sun, sun.target);
 const world = buildMap(scene, renderer);
 const sky = buildSky(scene);
 const fx = new Effects(scene);
+const rockets = new Rockets(scene, world, fx);
 const targets = world.targetPaths.map((p, i) => new Target(scene, p, i));
 const vm = new ViewModel();
 const hud = new Hud();
@@ -654,7 +656,15 @@ function applyGame(t, d) {
       }
     }
   } else if (t === 'kill') {
-    const mine = !!d.k && d.k === me(), victim = d.v === me();
+    const victim = d.v === me();
+    if (d.self) {
+      // 자폭 (바주카포에 내가 맞음)
+      hud.killfeed(nickOf(d.v), `${d.w} 자폭`, '', false, victim, teamOf(d.v));
+      if (victim) die(d.v, d.w, false, true);
+      else { const r = remotes.get(d.v); if (r) r.markDead(null); }
+      return;
+    }
+    const mine = !!d.k && d.k === me();
     if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim, teamOf(d.v));
     else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
     if (mine) {
@@ -673,12 +683,13 @@ function applyGame(t, d) {
   }
 }
 
-function die(killer, weapon, fell = false) {
+function die(killer, weapon, fell = false, self = false) {
   dead = true; deadAt = performance.now();
   deathBy = killer ? { nick: nickOf(killer), weapon, id: killer } : null;
   hp = 0; hud.setHp(0, maxHp);
   mouse.left = false;
-  if (!killer) $('deathBy').textContent = '바다에 빠졌어요';
+  if (self) $('deathBy').innerHTML = `내 <em>${escapeHtml(weapon || '')}</em>에 맞았어요`;
+  else if (!killer) $('deathBy').textContent = '바다에 빠졌어요';
   else if (fell) $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 맞고 바다에 빠짐`;
   else $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 처치됨 <small>(${escapeHtml(weapon || '')})</small>`;
   $('death').classList.remove('hidden');
@@ -876,6 +887,15 @@ function remoteShot(id, d) {
   audio.playAt(def.sound, dist, panOf(m.x, m.z));
   if (d.k === 'melee') return;
   r.fired();
+  if (d.k === 'rocket') {
+    const dir = Array.isArray(d.d) && d.d.length === 3 && d.d.every(Number.isFinite) ? d.d : null;
+    if (!dir || !def.rocket) return;
+    const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    rockets.spawn({ o: e, d: dir.map((x) => x / l), from: [m.x, m.y, m.z], def, owner: id, mine: false });
+    fx.flash([m.x, m.y, m.z]);
+    fx.puff([m.x, m.y, m.z], 'smoke', 4, 0.8, 1.4);
+    return;
+  }
   const from = [m.x, m.y, m.z];
   fx.tracer(from, e);
   fx.flash(from);
@@ -1041,6 +1061,7 @@ function frame() {
   updateRemotes(dt);
   if (host) host.tick();
   fx.update(dt);
+  if (state === 'play') rockets.update(dt, rocketTargets, onRocketBoom); else if (rockets.list.length) rockets.clear();
   world.update(now);
 
   if (state === 'play') playFrame(dt, now);
@@ -1326,6 +1347,7 @@ function shoot(gst, now) {
   const [f, rt, up] = aimVectors();
   const spread = gun.spread(gst);
   const o = [camera.position.x, camera.position.y, camera.position.z];
+  if (gunDef.rocket) { fireRocket(o, spreadDir(f, rt, up, spread)); return; }
   const tg = mode === 'room' ? [...remotes.values()].filter((r) => !ally(r.id)) : targets;
   // 산탄: 조준 방향(퍼짐 적용)을 가운데로 pellets 알이 다시 퍼짐
   const center = spreadDir(f, rt, up, spread);
@@ -1354,6 +1376,126 @@ function shoot(gst, now) {
     onResult(res, d, now, agg, n > 1);
   });
   finishShot(agg, now);
+}
+
+// ── 바주카포: 로켓은 눈 위치에서 조준 방향으로 날아감. 다른 사람 화면에서도 같은 길로 날아가 터진다
+function fireRocket(o, dir) {
+  const dr = dir.map((x) => Math.round(x * 1000) / 1000);
+  netShot({ e: r3(o), k: 'rocket', d: dr });
+  vm.muzzleNDC(ndc);
+  const m = tmpV.set(ndc.x, ndc.y, 0.5).unproject(camera).sub(camera.position).normalize();
+  const from = [o[0] + m.x * 0.6, o[1] + m.y * 0.6, o[2] + m.z * 0.6];
+  rockets.spawn({ o, d: dir, from, def: gunDef, owner: me(), mine: true, seq: shotSeq, t: Math.round(shotClock) });
+  vm.fire(1.1); vm.kz += 0.07; // 위로 튀기보다 뒤로 밀림
+  camFx.punch = Math.min(0.08, camFx.punch + 0.05);
+  audio.play(gunDef.sound);
+  shake += 0.012;
+  fx.flash([o[0] + dir[0] * 0.8, o[1] + dir[1] * 0.8, o[2] + dir[2] * 0.8]);
+  // 뒤로 뿜는 연기
+  fx.puff([o[0] - dir[0] * 0.6 + rightV.x * 0.25, o[1] - dir[1] * 0.6, o[2] - dir[2] * 0.6 + rightV.z * 0.25], 'smoke', 5, 1.2, 1.5);
+}
+
+// 내 몸 판정 상자 (다른 사람 로켓이 나한테 부딪히는지 볼 때)
+const selfTarget = {
+  get alive() { return mode === 'room' && !dead; },
+  boxes() {
+    const [x, y, z] = player.pos, H = player.height, r = BODY.radius;
+    return {
+      head: { min: [x - 0.21, y + H - BODY.headSize, z - 0.21], max: [x + 0.21, y + H, z + 0.21] },
+      body: { min: [x - r, y, z - r], max: [x + r, y + H - BODY.headSize, z + r] },
+    };
+  },
+};
+const sameTeam = (a, b) => isTdm() && a !== b && teamOf(a) >= 0 && teamOf(a) === teamOf(b);
+// 로켓이 부딪힐 수 있는 대상: 쏜 사람과 그 팀원은 지나감
+function rocketTargets(rk) {
+  if (mode !== 'room') return targets;
+  const out = [];
+  for (const r of remotes.values()) if (r.id !== rk.owner && !sameTeam(r.id, rk.owner)) out.push(r);
+  if (rk.owner !== me() && !sameTeam(me(), rk.owner)) out.push(selfTarget);
+  return out;
+}
+const boxCenter = (b) => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+// 폭발 중심에서 몸까지 벽에 가리지 않았는지
+function boomSees(pt, b) {
+  const c = boxCenter(b);
+  const d = [c[0] - pt[0], c[1] - pt[1], c[2] - pt[2]];
+  const l = Math.hypot(d[0], d[1], d[2]);
+  if (l < 0.05) return true;
+  const h = world.raycast(pt, [d[0] / l, d[1] / l, d[2] / l], l);
+  return !h || h.t > l - 0.3;
+}
+function bodyBox(t) { const b = t.boxes(); return { min: b.body.min, max: [b.body.max[0], b.head.max[1], b.body.max[2]] }; }
+
+function onRocketBoom(rk, pt, normal, direct, water) {
+  const R = rk.def.rocket;
+  fx.explosion(pt, R.radius);
+  if (!water) fx.decal(pt, normal);
+  const cam = camera.position;
+  const dist = Math.hypot(pt[0] - cam.x, pt[1] - cam.y, pt[2] - cam.z);
+  audio.playAt('explode', dist, panOf(pt[0], pt[2]));
+  shake += Math.max(0, 0.05 * (1 - dist / 30));
+  camFx.punch = Math.min(0.1, camFx.punch + Math.max(0, 0.04 * (1 - dist / 12)));
+
+  // 폭발에 밀려남 (내 화면에서 나만 계산)
+  if (!dead) {
+    const b = selfTarget.boxes(), bb = bodyBox(selfTarget);
+    const r = distToBox(pt, bb);
+    if (r < R.radius && boomSees(pt, b.body)) {
+      const k = 1 - r / R.radius;
+      const c = boxCenter(bb);
+      let dx = c[0] - pt[0], dy = c[1] - pt[1], dz = c[2] - pt[2];
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      const push = 9 * k;
+      player.vel[0] += dx * push; player.vel[2] += dz * push;
+      player.vel[1] = Math.max(player.vel[1], 0) + (Math.max(0, dy) * push + 3.5 * k);
+      player.onGround = false;
+    }
+  }
+
+  if (!rk.mine) return;
+  const agg = { map: new Map(), impact: true };
+  const now = performance.now();
+  if (mode === 'room') {
+    if (phase() !== 'play') return;
+    const hits = [];
+    for (const r of remotes.values()) {
+      if (!r.alive || ally(r.id)) continue;
+      const rr = r === direct ? 0 : distToBox(pt, bodyBox(r));
+      if (r !== direct && (rr > R.radius || !boomSees(pt, r.boxes().body))) continue;
+      hits.push([r, rr, r === direct]);
+    }
+    // 나도 맞음
+    if (!dead) {
+      const rr = distToBox(pt, bodyBox(selfTarget));
+      if (rr <= R.radius && boomSees(pt, selfTarget.boxes().body)) hits.push([selfTarget, rr, false]);
+    }
+    const flown = Math.round(Math.min(rk.age * R.speed, R.speed * R.life) * 100) / 100;
+    for (const [t, rr, dir] of hits) {
+      const v = t === selfTarget ? me() : t.id;
+      toHost('hit', { v, part: dir ? 'direct' : 'splash', r: Math.round(rr * 100) / 100, dist: flown, w: rk.def.key, s: rk.seq, t: rk.t });
+      if (t === selfTarget || t.protectedNow) continue;
+      t.hitFx(dir);
+      const dmg = splashDamage(R, rr, dir);
+      agg.map.set(t, { dmg, head: dir, point: boxCenter(t.boxes().head), n: 1 });
+    }
+  } else {
+    for (const t of targets) {
+      if (!t.alive) continue;
+      const bb = bodyBox(t);
+      const rr = t === direct ? 0 : distToBox(pt, bb);
+      if (t !== direct && (rr > R.radius || !boomSees(pt, t.boxes().body))) continue;
+      const dmg = splashDamage(R, rr, t === direct);
+      if (t.hp === t.maxHp) ttkStart.set(t, now);
+      const killed = t.damage(dmg);
+      agg.map.set(t, { dmg, head: t === direct, point: boxCenter(t.boxes().head), n: 1, killed });
+      BF.lastHit = { part: t === direct ? 'direct' : 'splash', dmg, dist: rr, killed };
+    }
+  }
+  const keep = gunDef;
+  gunDef = rk.def; // 처치 알림에 바주카포 이름이 나오게
+  finishShot(agg, now);
+  gunDef = keep;
 }
 
 // 칼: 앞 2.4m 안을 벤다
@@ -1397,7 +1539,7 @@ function render() {
 
 // 자동 시험용 (개발자 도구에서 BF 로 확인 가능)
 const BF = {
-  bot: null, lastHit: null, player, world, targets, stats, scene,
+  bot: null, lastHit: null, player, world, targets, stats, scene, fx, rockets,
   get gun() { return gun; }, get guns() { return guns; }, get slot() { return slot; }, get lo() { return lo; }, get maxHp() { return maxHp; },
   switchTo: (i) => switchTo(i), setLoadout: (l) => { wantLo = cleanLoadout(l); onLoadoutChosen(); }, classMenu, vm, get state() { return state; }, get fps() { return fpsShown; },
   get adsT() { return adsT; }, camera, settings: () => settings,

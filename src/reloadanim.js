@@ -5,10 +5,12 @@
 //   revolver 리볼버: 반대로 젖혀 실린더 열고 → 총구 들어 탄피 털기 → 한 발씩 → 휙 닫기
 //   bolt     볼트 저격총: 탄창 갈고 → 볼트 젖혀 당김
 //   break    2연발 산탄총: 총열 꺾어 내림 → 탄피 튐 → 두 발 → 탁 닫기
+//   tube     바주카포: 어깨에서 내려 눕히고 로켓을 밀어 넣기
 //   shell    한 발씩 넣는 산탄총: 눕힌 채 한 발마다 밀어 넣기
 
 export function reloadStyle(def) {
   if (!def || def.melee) return 'none';
+  if (def.rocket) return 'tube';
   if (def.reloadEach) return 'shell';
   if (/Revolver/.test(def.key)) return 'revolver';
   if (def.kind === 'shotgun') return 'break';
@@ -56,6 +58,12 @@ export function reloadPose(style, p, out = {}) {
       for (const c of [0.52, 0.6, 0.68]) y += g(p, c, 0.025) * 0.012;           // 한 발씩
       roll += g(p, 0.82, 0.04) * 0.7;                                         // 휙 닫기
       hand = g(p, 0.6, 0.14);
+    } else if (style === 'tube') {
+      // 바주카포: 어깨에서 내려 오른쪽으로 눕히고 로켓을 밀어 넣음 (쑥 → 탁). 화면 가운데는 가리지 않게
+      roll = -hold * 0.55; pitch = hold * 0.12; yaw = -hold * 0.12; x = hold * 0.03; y = -hold * 0.1;
+      z -= g(p, 0.45, 0.12) * 0.04;                                           // 밀어 넣는 동안
+      y += g(p, 0.6, 0.03) * 0.03; pitch += g(p, 0.6, 0.04) * 0.12;          // 탁
+      hand = sm(0.15, 0.3, p) * (1 - sm(0.55, 0.7, p));
     } else if (style === 'break') {
       roll = hold * 0.3; pitch = -hold * 0.6; yaw = hold * 0.18; x = -hold * 0.08; y = hold * 0.03;
       pitch += g(p, 0.28, 0.04) * 0.25;                                       // 탄피 튐

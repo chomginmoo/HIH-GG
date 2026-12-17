@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bulletHoleTexture } from './textures.js';
 
 const DUST = {
+  fire: 0xff8a2a, spark: 0xffe08a, smoke: 0x76706a,
   concrete: 0xb8b2a6, metal: 0xffd27a, grass: 0x6e9c4a, wood: 0xa8743e, target: 0xff8a3d, hit: 0xd9363e, head: 0xff4a3d, water: 0xd8f0ff,
 };
 
@@ -31,7 +32,7 @@ export class Effects {
     this.pdata = [];
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < this.maxP; i++) {
-      this.pdata.push({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1, spin: 0 });
+      this.pdata.push({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1, spin: 0, g: 14 });
       this.parts.setMatrixAt(i, zero);
       this.parts.setColorAt(i, new THREE.Color(1, 1, 1));
     }
@@ -55,6 +56,17 @@ export class Effects {
     this.light = new THREE.PointLight(0xffc070, 0, 9, 2);
     scene.add(this.light);
     this.lightLife = 0;
+    this.lightMax = 0.05; this.lightPeak = 6;
+
+    // 폭발 불덩이 (커지며 사라지는 공)
+    this.balls = [];
+    const bg = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.visible = false; m.frustumCulled = false; scene.add(m);
+      this.balls.push({ mesh: m, life: 0 });
+    }
+    this.bIdx = 0;
 
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
@@ -90,6 +102,7 @@ export class Effects {
         normal[2] * (1.5 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4);
       d.s = (kind === 'hit' || kind === 'head' ? 1.1 : 0.6) + Math.random() * 0.9;
       d.spin = Math.random() * 6;
+      d.g = 14;
       this._c.setHex(col).multiplyScalar(0.75 + Math.random() * 0.4);
       this.parts.setColorAt(this.pIdx, this._c);
       this.pIdx = (this.pIdx + 1) % this.maxP;
@@ -123,10 +136,48 @@ export class Effects {
     t.speed = dir.clone().multiplyScalar(Math.min(260, remain / 0.05));
   }
 
+  // 연기 한 줌 (로켓 꼬리, 폭발 뒤) : 천천히 위로 뜸
+  puff(point, kind = 'smoke', n = 1, speed = 0.6, size = 1.6) {
+    for (let i = 0; i < n; i++) {
+      const d = this.pdata[this.pIdx];
+      d.life = 0.5 + Math.random() * 0.5; d.max = d.life;
+      d.p.set(point[0] + (Math.random() - 0.5) * 0.1, point[1] + (Math.random() - 0.5) * 0.1, point[2] + (Math.random() - 0.5) * 0.1);
+      d.v.set((Math.random() - 0.5) * speed, (Math.random() - 0.2) * speed, (Math.random() - 0.5) * speed);
+      d.s = size * (0.7 + Math.random() * 0.6); d.spin = Math.random() * 3; d.g = kind === 'smoke' ? -1.2 : 4;
+      this._c.setHex(DUST[kind] ?? DUST.smoke).multiplyScalar(0.8 + Math.random() * 0.4);
+      this.parts.setColorAt(this.pIdx, this._c);
+      this.pIdx = (this.pIdx + 1) % this.maxP;
+    }
+    this.parts.instanceColor.needsUpdate = true;
+  }
+
+  // 폭발: 불덩이 + 불꽃·파편 + 연기 + 강한 빛
+  explosion(point, radius = 4) {
+    const b = this.balls[this.bIdx]; this.bIdx = (this.bIdx + 1) % this.balls.length;
+    b.mesh.position.set(point[0], point[1], point[2]); b.life = 0.32; b.r = radius * 0.55; b.mesh.visible = true;
+    for (let i = 0; i < 26; i++) {
+      const d = this.pdata[this.pIdx];
+      const fire = i < 16;
+      d.life = 0.35 + Math.random() * 0.4; d.max = d.life;
+      d.p.set(point[0], point[1] + 0.1, point[2]);
+      const a = Math.random() * Math.PI * 2, u = Math.random() * 1.6 - 0.4, sp = (fire ? 5 : 8) + Math.random() * 6;
+      d.v.set(Math.cos(a) * sp * Math.sqrt(1 - Math.min(1, u * u)), Math.abs(u) * sp + 2, Math.sin(a) * sp * Math.sqrt(1 - Math.min(1, u * u)));
+      d.s = fire ? 2.6 + Math.random() * 2 : 1 + Math.random(); d.spin = Math.random() * 8; d.g = fire ? 6 : 14;
+      this._c.setHex(fire ? (Math.random() < 0.5 ? DUST.fire : DUST.spark) : DUST.concrete).multiplyScalar(0.8 + Math.random() * 0.4);
+      this.parts.setColorAt(this.pIdx, this._c);
+      this.pIdx = (this.pIdx + 1) % this.maxP;
+    }
+    this.puff(point, 'smoke', 14, 2.4, 3.2);
+    this.light.position.set(point[0], point[1] + 0.5, point[2]);
+    this.light.distance = 18; this.lightPeak = 22; this.light.intensity = 22; this.lightLife = this.lightMax = 0.22;
+  }
+
   flash(pos) {
     this.light.position.set(pos[0], pos[1], pos[2]);
+    if (this.lightLife > 0 && this.lightPeak > 6) return; // 폭발 빛이 더 셈
+    this.light.distance = 9; this.lightPeak = 6;
     this.light.intensity = 6;
-    this.lightLife = 0.05;
+    this.lightLife = this.lightMax = 0.05;
   }
 
   update(dt) {
@@ -136,7 +187,7 @@ export class Effects {
       if (d.life <= 0) continue;
       any = true;
       d.life -= dt;
-      d.v.y -= 14 * dt;
+      d.v.y -= d.g * dt;
       d.p.addScaledVector(d.v, dt);
       if (d.p.y < 0.02) { d.p.y = 0.02; d.v.multiplyScalar(0.3); }
       const s = d.life > 0 ? d.s * Math.min(1, d.life / (d.max * 0.5)) : 0;
@@ -157,7 +208,16 @@ export class Effects {
     }
     if (this.lightLife > 0) {
       this.lightLife -= dt;
-      if (this.lightLife <= 0) this.light.intensity = 0;
+      this.light.intensity = this.lightLife <= 0 ? 0 : this.lightPeak * Math.min(1, this.lightLife / this.lightMax * 1.5);
+    }
+    for (const b of this.balls) {
+      if (!b.mesh.visible) continue;
+      b.life -= dt;
+      const k = 1 - Math.max(0, b.life) / 0.32;
+      b.mesh.scale.setScalar(0.3 + b.r * Math.sqrt(k));
+      b.mesh.material.opacity = Math.max(0, 1 - k) * 0.9;
+      b.mesh.material.color.setHSL(0.08 - k * 0.05, 1, 0.6 - k * 0.2);
+      if (b.life <= 0) b.mesh.visible = false;
     }
   }
 }

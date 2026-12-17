@@ -90,6 +90,24 @@ const SND = {
     noise(t, 0.12, { type: 'highpass', freq: 1200, gain: 0.5, decay: 0.1 });
     tone(t, 0.25, { freq: 110 * p, to: 38, type: 'triangle', gain: 1.0 });
   },
+  // 바주카포 발사: 쿵 + 쉬익
+  rocket() {
+    const t = ctx.currentTime;
+    const g = noise(t, 0.5, { type: 'lowpass', freq: 900, q: 0.7, gain: 1.0, decay: 0.45, sweep: 0.4 });
+    if (bus === master) g.connect(verb);
+    tone(t, 0.22, { freq: 90, to: 35, type: 'triangle', gain: 1.1 });
+    noise(t + 0.03, 0.7, { type: 'bandpass', freq: 2400, q: 0.8, gain: 0.35, attack: 0.05, decay: 0.65, sweep: 0.5 });
+  },
+  // 폭발: 낮고 긴 쾅
+  explode() {
+    const t = ctx.currentTime;
+    const g = noise(t, 1.2, { type: 'lowpass', freq: 1400, q: 0.5, gain: 1.4, decay: 1.1, sweep: 0.12 });
+    if (bus === master) g.connect(verb);
+    noise(t, 0.15, { type: 'highpass', freq: 1500, gain: 0.5, decay: 0.12 });
+    tone(t, 0.6, { freq: 70, to: 24, type: 'sine', gain: 1.3 });
+    tone(t, 0.35, { freq: 140, to: 40, type: 'triangle', gain: 0.8 });
+    noise(t + 0.25, 0.8, { type: 'bandpass', freq: 500, q: 0.6, gain: 0.25, attack: 0.1, decay: 0.7 });
+  },
   // 칼 휘두르기 "휙"
   swing() { const t = ctx.currentTime; noise(t, 0.16, { type: 'bandpass', freq: 1400, q: 1.2, gain: 0.3, attack: 0.04, decay: 0.15, sweep: 2.2 }); },
   // 산탄 한 발 넣기

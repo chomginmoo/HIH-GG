@@ -61,6 +61,8 @@ export const WEAPONS = {
   // ── 중화기병: 대형 불펍
   Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 15, head: 30, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
   Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 21, head: 42, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 0.3 } }),
+  // 바주카포: 로켓이 날아가 터짐. 직격은 한 방, 폭발은 4m 안에서 가까울수록 셈 (쏜 사람도 다침)
+  Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, direct: 160, max: 110, min: 20, life: 5 }, note: '직격 한 방, 폭발 4m (나도 다침)', recoil: { up: 2.6, kick: 2.6 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: '볼트 저격총', body: 80, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '저격수 기본 총' }),
   SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: '대구경 저격총', body: 100, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),

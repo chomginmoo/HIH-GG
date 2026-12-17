@@ -181,7 +181,9 @@ export class HostMatch {
   onHit(shooterId, hit) {
     const A = this.players.get(shooterId), V = this.players.get(hit && hit.v);
     const def = hit && WEAPONS[hit.w];
-    if (!A || !V || !def || A === V) { this.rejected.other++; return false; }
+    if (!A || !V || !def) { this.rejected.other++; return false; }
+    if (def.rocket) return this.onRocketHit(A, V, def, hit);
+    if (A === V) { this.rejected.other++; return false; }
     if (this.ally(A, V)) { this.rejected.team = (this.rejected.team || 0) + 1; return false; }
     if (!slotsOf(A.lo).includes(hit.w)) { this.rejected.weapon = (this.rejected.weapon || 0) + 1; return false; }
     if (this.phase !== 'play') { this.rejected.phase++; return false; }
@@ -208,7 +210,47 @@ export class HostMatch {
     return true;
   }
 
+  // 바주카포: part 'direct'(직격) | 'splash'(폭발, r = 폭발 중심에서 몸까지 거리). 쏜 사람 자신도 맞음.
+  // 로켓이 날아가는 동안 쏜 사람이 죽어도 폭발은 그대로 들어감
+  onRocketHit(A, V, def, hit) {
+    const R = def.rocket;
+    if (this.ally(A, V)) { this.rejected.team = (this.rejected.team || 0) + 1; return false; }
+    if (!slotsOf(A.lo).includes(hit.w)) { this.rejected.weapon = (this.rejected.weapon || 0) + 1; return false; }
+    if (this.phase !== 'play') { this.rejected.phase++; return false; }
+    if (!V.alive) { this.rejected.dead++; return false; }
+    if (V.protectUntil > this.now()) { this.rejected.protect++; return false; }
+    const dist = Number(hit.dist);
+    if (!(dist >= 0) || dist > R.speed * R.life + 5) { this.rejected.range++; return false; }
+    const direct = hit.part === 'direct';
+    const r = Number(hit.r);
+    if (!direct && !(r >= 0 && r <= R.radius)) { this.rejected.range++; return false; }
+    // 발사 간격 + 한 발에 같은 사람은 한 번, 최대 maxHits 명
+    const s = hit.s | 0, t = Number(hit.t) || 0;
+    let rk = A.rk;
+    if (!rk || rk.s !== s) {
+      const minGap = (60000 / def.rpm) * 0.9;
+      if (rk && t - rk.t < minGap) { this.rejected.rate++; return false; }
+      rk = A.rk = { s, t, ids: new Set() };
+    }
+    if (rk.ids.has(V.id) || rk.ids.size >= (def.maxHits || 8)) { this.rejected.rate++; return false; }
+    rk.ids.add(V.id);
+    const dmg = direct ? R.direct : Math.round(R.max - (R.max - R.min) * (r / R.radius));
+    V.hp = Math.max(0, V.hp - dmg);
+    if (V !== A) { V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name; }
+    this.io.send('hp', { v: V.id, hp: V.hp, a: A.id, d: dmg, h: direct ? 1 : 0 });
+    if (V.hp <= 0) this.kill(A, V, def, false);
+    return true;
+  }
+
   kill(A, V, def, head, fell = false) {
+    if (A === V) {
+      // 자폭: 데스만 1, 킬·연속 처치는 없음
+      V.alive = false; V.d++; V.streak = 0; V.hp = 0;
+      V.respawnAt = this.now() + RESPAWN_MS;
+      this.io.send('kill', { k: A.id, v: V.id, w: def.name, h: 0, s: 0, self: 1 });
+      this.broadcast(true);
+      return;
+    }
     V.alive = false; V.d++; V.streak = 0; V.hp = 0;
     V.respawnAt = this.now() + RESPAWN_MS;
     A.k++; A.streak++; A.best = Math.max(A.best, A.streak);
