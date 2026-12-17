@@ -31,16 +31,16 @@ renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xcfe3f4, 80, 300);
+scene.fog = new THREE.Fog(0xcfe3f4, 100, 230); // 100m 보다 먼 곳은 안개로 흐리게 (계획서 8장)
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 700);
 camera.rotation.order = 'YXZ';
 
 const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x8c7c68, 1.55);
 const sun = new THREE.DirectionalLight(0xfff3df, 2.3);
-sun.position.set(68, 70, 52);
-sun.target.position.set(30, 0, 30);
+sun.position.set(98, 70, 67);
+sun.target.position.set(60, 0, 45);
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 10, far: 200 });
+Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 10, far: 260 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
 scene.add(hemi, sun, sun.target);
@@ -51,7 +51,7 @@ const fx = new Effects(scene);
 const targets = world.targetPaths.map((p, i) => new Target(scene, p, i));
 const vm = new ViewModel();
 const hud = new Hud();
-const player = new Player(world.colliders);
+const player = new Player(world);
 const cls = CLASSES.assault;
 const gunDef = WEAPONS[cls.primary[0]];
 let gun = new Gun(gunDef);
@@ -71,6 +71,7 @@ let isHost = false, hostId = null, host = null;
 let match = null, matchAt = 0;         // 호스트가 마지막으로 보낸 경기 상태와 받은 시각
 let dead = false, deadAt = 0, deathBy = null;
 let protectUntil = 0;
+let fellAt = 0;          // 바다에 빠진 시각 (0 = 아님)
 let shotSeq = 0;
 let shotClock = 0; // 발사 시각(ms). 한 프레임에 여러 발이 나가도 연사 간격만큼 벌려 둠
 let myReady = false;
@@ -242,10 +243,9 @@ function toMenu() {
 }
 
 function respawn() {
-  const list = mode === 'room' ? [...world.spawns.red, ...world.spawns.blue] : world.spawns.red;
-  const sp = list[Math.floor(Math.random() * list.length)];
-  // 맵 가운데를 바라보며 시작
-  player.spawn(sp.x, 0.001, sp.z, Math.atan2(-(30 - sp.x), -(30 - sp.z)));
+  const sp = world.spawns[Math.floor(Math.random() * world.spawns.length)];
+  player.spawn(sp.x, sp.y + 0.001, sp.z, sp.yaw);
+  fellAt = 0;
   hp = cls.hp; hud.setHp(hp, cls.hp);
   gun = new Gun(gunDef);
   vm.equipT = 0;
@@ -368,6 +368,7 @@ async function createRoom() {
   host = new HostMatch({
     now: () => performance.now(),
     spawns: allSpawns,
+    visible: lineClear,
     posOf: (id) => (id === net.selfId ? player.pos : remotes.get(id) ? remotes.get(id).pos.toArray() : null),
     send: hostSend,
   });
@@ -427,7 +428,14 @@ function leaveRoom() {
 }
 
 // ── 개인전 (3단계)
-const allSpawns = [...world.spawns.red, ...world.spawns.blue]; // 12곳
+const allSpawns = world.spawns; // 24곳 (부두 11, 건물 안 10, 선창·선교 3)
+// a 에서 b 까지 막는 것이 없으면 true (부활 지점이 적 눈에 보이는지)
+function lineClear(a, b) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const dist = Math.hypot(d[0], d[1], d[2]);
+  if (dist < 0.01) return true;
+  return !world.raycast(a, [d[0] / dist, d[1] / dist, d[2] / dist], dist);
+}
 const phase = () => (match ? match.ph : 'lobby');
 const me = () => (net ? net.selfId : null);
 function nickOf(id) {
@@ -455,10 +463,11 @@ function hostRecv(t, d, from) {
   if (!host || !d || typeof d !== 'object') return;
   if (t === 'hit') host.onHit(from, d);
   else if (t === 'ready') host.setReady(from, d.on);
+  else if (t === 'fell') host.onFell(from);
 }
 
 function onGame(t, d, from) {
-  if (isHost && (t === 'hit' || t === 'ready')) { hostRecv(t, d, from); return; }
+  if (isHost && (t === 'hit' || t === 'ready' || t === 'fell')) { hostRecv(t, d, from); return; }
   // 체력·처치·부활·경기 상태는 호스트가 보낸 것만 믿음
   if (from !== hostId || !d || typeof d !== 'object') return;
   if (['hp', 'kill', 'spawn', 'match'].includes(t)) applyGame(t, d);
@@ -492,29 +501,33 @@ function applyGame(t, d) {
       }
     }
   } else if (t === 'kill') {
-    const mine = d.k === me(), victim = d.v === me();
-    hud.killfeed(nickOf(d.k), d.w, nickOf(d.v), !!d.h, mine || victim);
+    const mine = !!d.k && d.k === me(), victim = d.v === me();
+    if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim);
+    else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim);
     if (mine) {
       hud.hitmarker('kill'); audio.play('kill');
       if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
     } else if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
-    if (victim) die(d.k, d.w);
+    if (victim) die(d.k, d.w, !!d.f);
     else { const r = remotes.get(d.v); if (r) r.markDead(); }
   }
 }
 
-function die(killer, weapon) {
+function die(killer, weapon, fell = false) {
   dead = true; deadAt = performance.now();
-  deathBy = { nick: nickOf(killer), weapon, id: killer };
+  deathBy = killer ? { nick: nickOf(killer), weapon, id: killer } : null;
   hp = 0; hud.setHp(0, maxHp);
   mouse.left = false;
-  $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 처치됨 <small>(${escapeHtml(weapon || '')})</small>`;
+  if (!killer) $('deathBy').textContent = '바다에 빠졌어요';
+  else if (fell) $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 맞고 바다에 빠짐`;
+  else $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 처치됨 <small>(${escapeHtml(weapon || '')})</small>`;
   $('death').classList.remove('hidden');
 }
 
 function spawnAt(idx, protectMs) {
   const sp = allSpawns[Math.max(0, Math.min(allSpawns.length - 1, idx))];
-  player.spawn(sp.x, 0.001, sp.z, Math.atan2(-(30 - sp.x), -(30 - sp.z)));
+  player.spawn(sp.x, sp.y + 0.001, sp.z, sp.yaw);
+  fellAt = 0;
   player.pitch = 0;
   hp = maxHp; hud.setHp(hp, maxHp);
   gun = new Gun(gunDef);
@@ -660,7 +673,7 @@ function remoteShot(id, d) {
   const dist = camera.position.distanceTo(m);
   audio.playAt('rifle', dist, panOf(m.x, m.z));
   if (d.k === 'world' && Array.isArray(d.n) && d.n.length === 3) {
-    fx.decal(e, d.n);
+    if (d.s !== 'water') fx.decal(e, d.n);
     fx.burst(e, d.n, typeof d.s === 'string' ? d.s : 'concrete', 4);
     audio.playImpact(typeof d.s === 'string' ? d.s : 'concrete', Math.hypot(e[0] - camera.position.x, e[1] - camera.position.y, e[2] - camera.position.z));
   }
@@ -807,6 +820,7 @@ function frame() {
   updateRemotes(dt);
   if (host) host.tick();
   fx.update(dt);
+  world.update(now);
 
   if (state === 'play') playFrame(dt, now);
   else menuFrame(dt);
@@ -816,18 +830,33 @@ function frame() {
 }
 
 function menuFrame(dt) {
-  menuAngle += dt * 0.05;
-  const r = 40;
-  camera.position.set(30 + Math.cos(menuAngle) * r, 20, 30 + Math.sin(menuAngle) * r);
-  camera.lookAt(30, 2, 32);
+  menuAngle += dt * 0.04;
+  const r = 72, [cx, , cz] = world.center;
+  camera.position.set(cx + Math.cos(menuAngle) * r, 32, cz + Math.sin(menuAngle) * r * 0.85);
+  camera.lookAt(cx, 4, cz + 4);
   camera.fov = 55; camera.updateProjectionMatrix();
+}
+
+// 바다에 빠짐 (계획서 8장): 연습은 바로 다시 시작, 방에서는 호스트에게 알려 데스 처리
+function checkSea() {
+  if (fellAt) {
+    // 물에 빠진 뒤에는 수면 바로 아래에 떠 있게 (다시 태어날 때까지)
+    player.pos[1] = Math.max(player.pos[1], world.seaY - 1.3); player.vel[0] = player.vel[1] = player.vel[2] = 0;
+    return;
+  }
+  if ( dead || player.pos[1] > world.deathY || player.pos[2] < world.seaZ - 0.5) return;
+  fellAt = performance.now();
+  fx.splash([player.pos[0], world.seaY, player.pos[2]]);
+  audio.play('splash');
+  if (mode === 'room' && net) toHost('fell', {});
+  else { hud.toast('바다에 빠졌어요'); setTimeout(() => { if (state === 'play' && mode === 'practice' && fellAt) respawn(); }, 900); }
 }
 
 function playFrame(dt, now) {
   const inp = readInput();
   const active = !paused && (locked || BF.bot);
   // 죽었거나 카운트다운 중이면 움직이거나 쏠 수 없음 (시점은 돌릴 수 있음)
-  const frozen = mode === 'room' && (dead || phase() === 'countdown' || phase() === 'result');
+  const frozen = (mode === 'room' && (dead || phase() === 'countdown' || phase() === 'result')) || fellAt > 0;
 
   // 마우스 시점 (프레임마다 바로 반영)
   if (active && !BF.bot) {
@@ -863,9 +892,12 @@ function playFrame(dt, now) {
       if (ev === 'step') audio.playStep(world.surfaceAt(player.pos[0], player.pos[1], player.pos[2]), player.sprinting ? 1.2 : 0.8);
       else if (ev === 'land') audio.playStep(world.surfaceAt(player.pos[0], player.pos[1], player.pos[2]), 1.4);
       else if (ev === 'jump') audio.play('jump');
+      else if (ev === 'pad') audio.play('pad');
+      else if (ev === 'climb') audio.playStep('metal', 0.5);
     }
   }
   if (steps === 6) acc = 0;
+  checkSea();
   if (wasSprinting && !player.sprinting) sprintRecover = 0.12;
   wasSprinting = player.sprinting;
   sprintRecover -= dt;
@@ -912,7 +944,7 @@ function playFrame(dt, now) {
   // 사격
   const gst = {
     trigger: fire, triggerPressed: active && inp.triggerPressed, sprinting: player.sprinting, sprintRecover,
-    ads: adsT, hSpeed: player.hSpeed || 0, onGround: player.onGround, crouch: player.crouching,
+    ads: adsT, hSpeed: player.hSpeed || 0, onGround: player.onGround, crouch: player.crouching, launched: player.launched,
   };
   const shots = gun.update(dt, now, gst, audio.play);
   for (let i = 0; i < shots; i++) shoot(gst, now);
@@ -962,8 +994,7 @@ function playFrame(dt, now) {
   hud.update(dt, camera, window.innerWidth, window.innerHeight);
 
   // 1인칭 총
-  const inside = px > 16 && px < 44 && pz > 44 && pz < 56;
-  vm.light += ((inside ? 0.62 : 1) - vm.light) * Math.min(1, dt * 4);
+  vm.light += (world.indoorAt(px, py + 1.2, pz) - vm.light) * Math.min(1, dt * 4);
   vm.update({
     dt, ads: adsT, sprint: player.sprinting, speed: player.moving, onGround: player.onGround,
     crouch: player.crouching, reload: gun.reloadProgress, dx: lastFrameDx, dy: lastFrameDy, landDip: player.landDip,
@@ -999,7 +1030,7 @@ function shoot(gst, now) {
   fx.tracer(from, res.point);
 
   if (res.kind === 'world') {
-    fx.decal(res.point, res.normal);
+    if (res.sound !== 'water') fx.decal(res.point, res.normal);
     fx.burst(res.point, res.normal, res.sound, 6);
     audio.playImpact(res.sound, res.dist);
   } else if (res.kind === 'target' && res.target instanceof RemotePlayer) {

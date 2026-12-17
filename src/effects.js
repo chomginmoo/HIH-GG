@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bulletHoleTexture } from './textures.js';
 
 const DUST = {
-  concrete: 0xb8b2a6, metal: 0xffd27a, grass: 0x6e9c4a, wood: 0xa8743e, target: 0xff8a3d,
+  concrete: 0xb8b2a6, metal: 0xffd27a, grass: 0x6e9c4a, wood: 0xa8743e, target: 0xff8a3d, water: 0xd8f0ff,
 };
 
 export class Effects {
@@ -95,6 +95,11 @@ export class Effects {
       this.pIdx = (this.pIdx + 1) % this.maxP;
     }
     this.parts.instanceColor.needsUpdate = true;
+  }
+
+  // 물보라 (바다에 빠졌을 때)
+  splash(point) {
+    for (let k = 0; k < 4; k++) this.burst(point, [0, 1, 0], 'water', 10);
   }
 
   tracer(from, to) {

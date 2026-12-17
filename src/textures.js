@@ -151,6 +151,77 @@ const painters = {
     g.fillStyle = hex(70, 50, 34); g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
     g.fillStyle = hex(200, 180, 90); g.fillRect(12, 8, 2, 1);
   },
+  // ── 화물항용
+  cladding(g, r) {
+    // 창고 외벽 골판 (세로 골, 재질 색으로 물들임). metal 보다 골이 넓고 아래쪽이 살짝 때 묻음
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const ridge = [1.06, 1.0, 0.78, 0.92][(x >> 1) % 4];
+      const n = (r() - 0.5) * 8;
+      const dirt = y > 12 ? 0.9 : 1;
+      const v = 205 * ridge * dirt + n;
+      px(g, x, y, hex(v, v, v));
+    }
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, 16, 1);
+  },
+  panel(g, r) {
+    // 냉동 창고 단열 패널: 흰 판, 넓은 이음매
+    noiseFill(g, 16, [228, 232, 234], 6, r);
+    g.fillStyle = hex(176, 184, 190); g.fillRect(0, 0, 1, 16); g.fillRect(8, 0, 1, 16);
+    g.fillStyle = hex(244, 246, 248); g.fillRect(1, 0, 1, 16); g.fillRect(9, 0, 1, 16);
+  },
+  hull(g, r) {
+    // 선체: 칠한 철판 + 용접선 + 녹물 자국 (재질 색으로 물들임)
+    noiseFill(g, 16, [214, 214, 214], 10, r);
+    g.fillStyle = hex(170, 170, 170); g.fillRect(0, 7, 16, 1); g.fillRect(5, 0, 1, 7); g.fillRect(12, 8, 1, 8);
+    for (let i = 0; i < 3; i++) { const x = (r() * 16) | 0; for (let y = 8; y < 8 + 3 + r() * 6; y++) px(g, x, y, 'rgba(120,70,40,0.55)'); }
+  },
+  deck(g, r) {
+    // 갑판: 녹색 칠 철판, 판 이음매와 미끄럼 방지 점
+    noiseFill(g, 16, [92, 118, 96], 10, r);
+    g.fillStyle = hex(70, 92, 74); g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
+    g.fillStyle = hex(110, 136, 112);
+    for (let y = 3; y < 16; y += 4) for (let x = (y >> 2) % 2 ? 3 : 1; x < 16; x += 4) g.fillRect(x, y, 1, 1);
+  },
+  grate(g, r) {
+    // 철망 발판 (캐트워크·크레인)
+    g.fillStyle = hex(58, 62, 66); g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(120, 126, 132);
+    for (let i = 0; i < 16; i += 4) { g.fillRect(i, 0, 1, 16); g.fillRect(0, i, 16, 1); }
+    for (let i = 0; i < 6; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, hex(150, 155, 160));
+  },
+  hazard(g) {
+    // 노랑·검정 경고 줄무늬 (대각선)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) px(g, x, y, ((x + y) >> 2) % 2 ? hex(34, 34, 36) : hex(236, 190, 40));
+  },
+  cdoor(g, r) {
+    // 컨테이너 문 쪽: 두 짝 문 + 세로 잠금 막대 (재질 색으로 물들임)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 8;
+      const v = (x === 7 || x === 8 ? 150 : 205) + n;
+      px(g, x, y, hex(v, v, v));
+    }
+    g.fillStyle = hex(80, 80, 84);
+    for (const x of [3, 5, 10, 12]) g.fillRect(x, 1, 1, 14);
+    g.fillStyle = hex(60, 60, 64); g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+    g.fillStyle = hex(190, 170, 60); g.fillRect(3, 7, 1, 2); g.fillRect(12, 7, 1, 2);
+  },
+  pad(g) {
+    // 점프대: 남색 테두리 안에 밝은 하늘색 동심 사각형 (어느 쪽에서 봐도 같은 모양)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) | 0;
+      const col = d >= 7 ? hex(30, 60, 90) : d % 3 === 0 ? hex(230, 250, 255) : hex(60, 200, 255);
+      px(g, x, y, col);
+    }
+  },
+  water(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const w = Math.sin((x + y * 0.5) * 0.8) * 8 + (r() - 0.5) * 10;
+      px(g, x, y, hex(48 + w, 112 + w, 150 + w));
+    }
+    g.fillStyle = 'rgba(220,240,255,0.5)';
+    for (let i = 0; i < 5; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
+  },
+  tire(g, r) { noiseFill(g, 16, [40, 40, 42], 8, r); g.fillStyle = hex(26, 26, 28); for (let y = 1; y < 16; y += 3) g.fillRect(0, y, 16, 1); },
 };
 
 const cache = new Map();

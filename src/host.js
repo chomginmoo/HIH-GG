@@ -1,6 +1,7 @@
 // 호스트(방장) 전용: 체력·점수·부활·경기 진행. 화면과 상관없는 순수 규칙이라 따로 시험할 수 있다.
 // io.send(type, data, to?) — to 가 없으면 모두(호스트 자신 포함)에게
-// io.posOf(id) → [x,y,z] | null, io.spawns → [{x,z}, ...], io.now() → ms
+// io.posOf(id) → [x,y,z] | null, io.spawns → [{x,y,z}, ...], io.now() → ms
+// io.visible(a, b) → a(눈 위치)에서 b가 보이면 true (없으면 보이는지 따지지 않음)
 import { WEAPONS, falloffMul } from './weapons.js';
 
 export const RESPAWN_MS = 3000;
@@ -9,6 +10,8 @@ export const COUNTDOWN_MS = 3000;
 export const RESULT_MS = 10000;
 export const TARGETS = [10, 25, 40];
 export const TIMES = [5, 8, 10, 15];
+export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
+export const FALL_CREDIT_MS = 3000; // 맞고 3초 안에 바다에 떨어지면 때린 사람의 킬
 
 export class HostMatch {
   constructor(io) {
@@ -76,7 +79,8 @@ export class HostMatch {
     return true;
   }
 
-  // 부활 지점: 가장 가까운 상대가 가장 먼 곳 (위쪽 3곳 중 무작위로 살짝 섞음)
+  // 부활 지점 (계획서 8장): 24곳 중 ① 적이 20m 안에 없고 ② 적의 눈에 안 보이는 곳을 추려 무작위로.
+  // 그런 곳이 없으면 가장 가까운 적이 가장 먼 곳. 경기 시작 때 이미 고른 자리도 '적'으로 친다
   pickSpawn(id, used = []) {
     const S = this.io.spawns;
     const others = [];
@@ -85,21 +89,33 @@ export class HostMatch {
       const pos = this.io.posOf(p.id);
       if (pos) others.push(pos);
     }
-    for (const i of used) others.push([S[i].x, 0, S[i].z]);
-    const score = S.map((s, i) => {
+    for (const i of used) others.push([S[i].x, S[i].y || 0, S[i].z]);
+    if (!others.length) return Math.floor(Math.random() * S.length);
+    const vis = this.io.visible;
+    const near = S.map((s) => {
       let m = 1e9;
-      for (const o of others) m = Math.min(m, Math.hypot(o[0] - s.x, o[2] - s.z));
-      return { i, m };
-    }).sort((a, b) => b.m - a.m);
-    if (!others.length) return score[Math.floor(Math.random() * score.length)].i;
-    const top = score.slice(0, 3).filter((x) => x.m > score[0].m - 12);
-    return top[Math.floor(Math.random() * top.length)].i;
+      for (const o of others) m = Math.min(m, Math.hypot(o[0] - s.x, (o[1] || 0) - (s.y || 0), o[2] - s.z));
+      return m;
+    });
+    const ok = [];
+    S.forEach((s, i) => {
+      if (used.includes(i) || near[i] < SAFE_DIST) return;
+      if (vis) {
+        const head = [s.x, (s.y || 0) + 1.6, s.z];
+        for (const o of others) if (vis([o[0], (o[1] || 0) + 1.6, o[2]], head)) return;
+      }
+      ok.push(i);
+    });
+    if (ok.length) return ok[Math.floor(Math.random() * ok.length)];
+    let best = 0;
+    for (let i = 1; i < S.length; i++) if (near[i] > near[best]) best = i;
+    return best;
   }
 
   spawn(p, protect = true, used) {
     const idx = this.pickSpawn(p.id, used);
     if (used) used.push(idx);
-    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0;
+    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null;
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
     this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0 });
   }
@@ -128,18 +144,40 @@ export class HostMatch {
     const dmg = Math.round((head ? def.head : def.body) * falloffMul(def, dist));
     if (head) A.h++;
     V.hp = Math.max(0, V.hp - dmg);
+    V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name;
     this.io.send('hp', { v: V.id, hp: V.hp, a: A.id, d: dmg, h: head ? 1 : 0 });
     if (V.hp <= 0) this.kill(A, V, def, head);
     return true;
   }
 
-  kill(A, V, def, head) {
-    V.alive = false; V.d++; V.streak = 0;
+  kill(A, V, def, head, fell = false) {
+    V.alive = false; V.d++; V.streak = 0; V.hp = 0;
     V.respawnAt = this.now() + RESPAWN_MS;
     A.k++; A.streak++; A.best = Math.max(A.best, A.streak);
-    this.io.send('kill', { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak });
+    const msg = { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak };
+    if (fell) msg.f = 1;
+    this.io.send('kill', msg);
     this.broadcast(true);
     if (A.k >= this.cfg.target) this.finish();
+  }
+
+  // 바다에 떨어짐: 죽은 것으로 치고 데스 1. 맞은 지 3초 안이면 때린 사람의 킬.
+  // 대기실에서는 점수 없이 다시 부활만 한다
+  onFell(id) {
+    const V = this.players.get(id);
+    if (!V) return false;
+    if (this.phase === 'lobby') { this.spawn(V, false); return true; }
+    if (this.phase !== 'play' || !V.alive) return false;
+    const A = V.lastHitBy && this.players.get(V.lastHitBy);
+    if (A && A !== V && this.now() - V.lastHitAt <= FALL_CREDIT_MS) {
+      this.kill(A, V, { name: V.lastHitW || '' }, false, true);
+      return true;
+    }
+    V.alive = false; V.d++; V.streak = 0; V.hp = 0;
+    V.respawnAt = this.now() + RESPAWN_MS;
+    this.io.send('kill', { k: null, v: V.id, w: '', h: 0, s: 0, f: 1 });
+    this.broadcast(true);
+    return true;
   }
 
   ranking() {

@@ -39,6 +39,8 @@ export class Gun {
     v += s.move * Math.min(1.4, st.hSpeed / MOVE.walkSpeed) * (1 - st.ads * 0.85) * (st.onGround ? 1 : 0.3);
     if (!st.onGround) v += s.air * (1 - st.ads * 0.7);
     if (st.crouch) v *= s.crouchMul;
+    // 점프대로 날아가는 중: 쏠 수는 있지만 탄이 크게 퍼진다
+    if (st.launched) v += 5 * (1 - st.ads * 0.4);
     v += this.bloom * (1 - st.ads * 0.5);
     return v;
   }

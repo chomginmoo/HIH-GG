@@ -104,6 +104,10 @@ const SND = {
     tone(t + 0.09, 0.22, { freq: 1980, type: 'triangle', gain: 0.25 });
   },
   hurt() { const t = ctx.currentTime; tone(t, 0.12, { freq: 180, to: 90, type: 'sine', gain: 0.5 }); noise(t, 0.08, { type: 'lowpass', freq: 600, gain: 0.3 }); },
+  // 점프대: 위로 솟는 "슝"
+  pad() { const t = ctx.currentTime; tone(t, 0.35, { freq: 260, to: 1100, type: 'sine', gain: 0.22 }); noise(t, 0.3, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.18, sweep: 2 }); },
+  // 물에 빠짐 "첨벙"
+  splash() { const t = ctx.currentTime; noise(t, 0.5, { type: 'lowpass', freq: 1400, gain: 0.55, decay: 0.45 }); noise(t + 0.05, 0.35, { type: 'bandpass', freq: 600, q: 0.7, gain: 0.3 }); tone(t, 0.18, { freq: 150, to: 60, gain: 0.3 }); },
   jump() { const t = ctx.currentTime; noise(t, 0.06, { type: 'lowpass', freq: 700, gain: 0.12, decay: 0.05 }); },
   countdown() { const t = ctx.currentTime; tone(t, 0.15, { freq: 880, type: 'square', gain: 0.08 }); },
   go() { const t = ctx.currentTime; tone(t, 0.55, { freq: 1320, type: 'square', gain: 0.08 }); },
@@ -119,6 +123,7 @@ const STEP = {
 };
 
 const IMPACT = {
+  water: (t) => noise(t, 0.12, { type: 'lowpass', freq: 1800, gain: 0.12 }),
   concrete: (t) => noise(t, 0.05, { type: 'bandpass', freq: 2200, q: 1.5, gain: 0.12, decay: 0.04 }),
   metal: (t) => { noise(t, 0.04, { type: 'bandpass', freq: 4200, q: 6, gain: 0.12 }); tone(t, 0.12, { freq: 2400 + Math.random() * 800, type: 'triangle', gain: 0.03 }); },
   grass: (t) => noise(t, 0.05, { type: 'lowpass', freq: 700, gain: 0.08 }),

@@ -2,10 +2,20 @@
 import { MOVE, BODY } from './config.js';
 
 const EPS = 1e-4;
+const CLIMB = 4.0;      // 사다리 오르내리는 속도 (m/s)
 
 export class Player {
-  constructor(colliders) {
-    this.colliders = colliders;
+  // world: buildMap() 결과 (query·ladders·pads). 옛 방식처럼 상자 배열만 줘도 된다
+  constructor(world) {
+    if (Array.isArray(world)) { const list = world; world = { query: () => list, ladders: [], pads: [] }; }
+    this.query = world.query;
+    this.ladders = world.ladders || [];
+    this.pads = world.pads || [];
+    this.climbing = null;     // 붙잡고 있는 사다리
+    this.ladderCool = 0;      // 사다리에서 뛰어내린 직후 다시 붙지 않게
+    this.climbDist = 0;
+    this.padT = 0;            // 점프대로 날아가는 중 남은 시간
+    this.launched = false;
     this.pos = [0, 0, 0];     // 발 가운데
     this.prev = [0, 0, 0];    // 직전 틱 위치 (화면 보간용)
     this.vel = [0, 0, 0];
@@ -38,13 +48,14 @@ export class Player {
     this.vel = [0, 0, 0]; this.yaw = yaw; this.pitch = 0;
     this.crouching = false; this.height = BODY.height; this.eye = BODY.eye;
     this.stepOffset = 0; this.landDip = 0; this.landVel = 0; this.landSlow = 0; this.onGround = true;
+    this.climbing = null; this.padT = 0; this.launched = false;
   }
 
   overlaps(x, y, z, h) {
     const r = BODY.radius;
     const ax0 = x - r, ax1 = x + r, ay0 = y, ay1 = y + h, az0 = z - r, az1 = z + r;
     const out = [];
-    for (const c of this.colliders) {
+    for (const c of this.query(ax0, az0, ax1, az1)) {
       if (ax1 > c.min[0] + EPS && ax0 < c.max[0] - EPS && ay1 > c.min[1] + EPS && ay0 < c.max[1] - EPS && az1 > c.min[2] + EPS && az0 < c.max[2] - EPS) out.push(c);
     }
     return out;
@@ -125,6 +136,24 @@ export class Player {
     }
   }
 
+  // 몸이 걸쳐 있는 사다리
+  ladderAt() {
+    const p = this.pos, r = BODY.radius;
+    for (const L of this.ladders) {
+      if (p[0] + r > L.min[0] && p[0] - r < L.max[0] && p[2] + r > L.min[2] && p[2] - r < L.max[2] && p[1] + this.height > L.min[1] && p[1] < L.max[1]) return L;
+    }
+    return null;
+  }
+
+  // 발밑의 점프대
+  padAt() {
+    const p = this.pos;
+    for (const P of this.pads) {
+      if (p[0] > P.min[0] && p[0] < P.max[0] && p[2] > P.min[2] && p[2] < P.max[2] && p[1] > P.min[1] - 0.05 && p[1] < P.max[1]) return P;
+    }
+    return null;
+  }
+
   toggleCrouch() {
     if (this.crouching) {
       if (this.free(this.pos[0], this.pos[1], this.pos[2], BODY.height)) {
@@ -160,7 +189,56 @@ export class Player {
     if (this.landSlow > 0) { speed *= 0.65; this.landSlow -= dt; }
     this.wishSpeed = speed;
     const v = this.vel;
-    if (this.onGround) {
+    const jumpEdge = input.jump && !this.jumpHeld;
+
+    // 사다리: 바라보며 W 를 누르면 붙잡는다. W 위로, S 아래로, 점프로 뛰어내림
+    this.ladderCool -= dt;
+    const L = this.padT > 0 || this.ladderCool > 0 ? null : this.ladderAt();
+    if (L) {
+      const lookIn = -sin * -L.n[0] + -cos * -L.n[2]; // 바라보는 방향 · 벽 쪽
+      const grab = this.climbing === L ? !(this.onGround && fx <= 0.1) : (fx > 0.1 || (!this.onGround && fx < -0.1)) && lookIn > 0.3;
+      this.climbing = grab ? L : null;
+    } else this.climbing = null;
+    if (!this.climbing && this.padT <= 0 && this.onGround) {
+      const P = this.padAt();
+      if (P) {
+        // 점프대: 정해진 착지 지점에 T초 뒤 닿는 속도로 쏘아 올린다 (1/60초 계산 오차 보정 포함)
+        const T = P.T, g = MOVE.gravity;
+        v[0] = (P.to[0] - this.pos[0]) / T;
+        v[2] = (P.to[2] - this.pos[2]) / T;
+        v[1] = (P.to[1] - this.pos[1] + 0.5 * g * T * T) / T + g * dt * 0.5;
+        this.padT = T + 0.5; this.onGround = false; this.coyote = 0; this.jumpBuffer = 0;
+        this.takeoffSpeed = Math.hypot(v[0], v[2]);
+        this.events.push('pad');
+      }
+    }
+    this.launched = this.padT > 0;
+
+    if (this.climbing) {
+      const C = this.climbing;
+      const tx = -C.n[2], tz = C.n[0]; // 사다리 폭 방향
+      const sideW = (cos * sx) * tx + (-sin * sx) * tz;
+      if (jumpEdge) {
+        v[0] = C.n[0] * 4.5; v[2] = C.n[2] * 4.5; v[1] = 3.5;
+        this.climbing = null; this.ladderCool = 0.4;
+        this.events.push('jump');
+      } else if (this.pos[1] >= C.top - 0.1 && fx > 0.1) {
+        // 꼭대기: 나가는 쪽으로 밀어 올려 바닥에 올라서게
+        v[1] = Math.max(0, (C.top + 0.1 - this.pos[1]) * 12);
+        v[0] = C.exit[0] * 3; v[2] = C.exit[2] * 3;
+      } else {
+        v[1] = fx * CLIMB;
+        v[0] = -C.n[0] * 1.0 + tx * sideW * 1.6;
+        v[2] = -C.n[2] * 1.0 + tz * sideW * 1.6;
+        if (this.onGround && fx <= 0) v[1] = 0;
+      }
+      this.climbDist += Math.abs(v[1]) * dt;
+      if (this.climbDist > 0.45) { this.climbDist = 0; this.events.push('climb'); }
+      this.onGround = false; this.coyote = 0; this.jumpBuffer = 0;
+    } else if (this.padT > 0) {
+      // 날아가는 중: 방향 조절 없음
+      this.padT -= dt;
+    } else if (this.onGround) {
       // 마찰: 빠를수록 비례해서, 느릴 때는 일정하게 줄여 딱 멈춘다
       const sp = Math.hypot(v[0], v[2]);
       let spF = 0;
@@ -196,10 +274,11 @@ export class Player {
     }
 
     // 점프 (살짝 일찍 눌러도, 발판에서 막 떨어진 직후에도 뛰어지게)
-    if (input.jump && !this.jumpHeld) this.jumpBuffer = 0.12; else this.jumpBuffer -= dt;
+    if (jumpEdge) this.jumpBuffer = 0.12; else this.jumpBuffer -= dt;
     if (input.jump && this.onGround && this.jumpHeld) this.jumpBuffer = 0.12; // 누르고 있으면 착지하자마자 다시 뜀
     this.jumpHeld = !!input.jump;
     if (this.onGround) this.coyote = 0.08; else this.coyote -= dt;
+    if (this.climbing || this.padT > 0) { this.jumpBuffer = 0; this.coyote = 0; }
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       // 계산 간격(1/60초) 오차를 보정해 정확히 1.2m 뜨게
       v[1] = Math.sqrt(2 * MOVE.gravity * MOVE.jumpHeight) + MOVE.gravity * dt * 0.5;
@@ -208,8 +287,11 @@ export class Player {
       this.events.push('jump');
     }
 
-    v[1] -= MOVE.gravity * (v[1] < 0 ? MOVE.fallGravityMul : 1) * dt;
-    if (v[1] < -MOVE.maxFall) v[1] = -MOVE.maxFall;
+    if (!this.climbing) {
+      // 점프대로 나는 중에는 계산한 궤도대로 날도록 보통 중력만
+      v[1] -= MOVE.gravity * (v[1] < 0 && this.padT <= 0 ? MOVE.fallGravityMul : 1) * dt;
+      if (v[1] < -MOVE.maxFall) v[1] = -MOVE.maxFall;
+    }
     const wasGround = this.onGround;
     const fallSpeed = -v[1];
 
@@ -232,11 +314,14 @@ export class Player {
       }
       this.onGround = true;
       this.vel[1] = 0;
+      // 점프대 착지: 표시 위에 멈춰 서도록 수평 속도를 거의 죽인다
+      if (this.padT > 0) { this.vel[0] *= 0.2; this.vel[2] *= 0.2; }
+      this.padT = 0;
     } else {
       this.onGround = false;
       if (wasGround) this.takeoffSpeed = Math.hypot(this.vel[0], this.vel[2]); // 걸어서 떨어질 때
       // 계단 내려갈 때 바닥에 붙이기
-      if (wasGround && this.vel[1] <= 0) {
+      if (wasGround && this.vel[1] <= 0 && !this.climbing) {
         for (let drop = 0.05; drop <= MOVE.stepHeight + 0.001; drop += 0.05) {
           if (!this.free(this.pos[0], this.pos[1] - drop, this.pos[2], this.height)) {
             // 바로 위까지 내린다
@@ -252,7 +337,8 @@ export class Player {
       }
     }
     this.unstick();
-    if (this.pos[1] < -5) { this.pos[1] = 0.1; this.vel[1] = 0; } // 맵 밖 안전장치
+    // 날다가 벽에 막히면 평소 공중 움직임으로 돌아간다
+    if (this.padT > 0 && Math.hypot(this.vel[0], this.vel[2]) < 0.5) this.padT = 0;
 
     // 눈 높이·화면 효과
     const eyeT = this.crouching ? BODY.crouchEye : BODY.eye;
