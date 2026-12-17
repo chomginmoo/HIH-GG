@@ -117,6 +117,7 @@ export class Target {
   damage(n) {
     this.hp = Math.max(0, this.hp - n);
     this.flash = 0.08;
+    this.flinch = 1;
     this.lastHit = performance.now() / 1000;
     if (this.hp <= 0) { this.state = 'dead'; this.deadT = 0; return true; }
     return false;
@@ -191,6 +192,9 @@ export class Target {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.root.rotation.y += d * (1 - Math.exp(-8 * dt));
     }
+    // 맞으면 뒤로 움찔
+    this.flinch = (this.flinch || 0) * Math.exp(-14 * dt);
+    if (this.state !== 'dead') this.upper.rotation.x -= 0.25 * this.flinch;
     // 맞으면 잠깐 하얗게
     if (this.flash > 0) {
       this.flash -= dt;

@@ -233,7 +233,13 @@ export class RemotePlayer {
   // 죽음: 본인이 보낸 상태비트(32) 또는 호스트의 처치 알림 직후 잠깐 강제
   get dead() { return (this.flags & 32) !== 0 || this.forceDead > 0; }
   get protectedNow() { return (this.flags & 64) !== 0; }
-  markDead() { this.forceDead = 1.0; }
+  // dir: 쏜 사람 → 맞은 사람 방향 [x, z] (있으면 그쪽으로 밀려 넘어짐)
+  markDead(dir) {
+    this.forceDead = 1.0;
+    if (dir) { const l = Math.hypot(dir[0], dir[1]) || 1; this.knock = [dir[0] / l * 3.2, dir[1] / l * 3.2]; this.knockOff = [0, 0]; }
+  }
+  // 맞았을 때: 하얗게 번쩍 + 움찔 (머리면 더 크게)
+  hitFx(head) { this.hitT = 0.09; this.flinch = Math.min(1, (this.flinch || 0) + (head ? 1 : 0.55)); this.flinchHead = head; }
   markAlive() { this.forceDead = 0; this.deadT = 0; }
   get onGround() { return (this.flags & 1) !== 0; }
   get sprinting() { return (this.flags & 4) !== 0; }
@@ -334,12 +340,20 @@ export class RemotePlayer {
       this.deadT = 0; this.body.rotation.x = 0; this.body.position.set(0, 0, 0); this.root.visible = true;
     }
     // 부활 보호 중: 하얗게 깜빡임
-    const glow = this.protectedNow && !this.dead ? 0.25 + 0.2 * Math.sin(nowMs / 70) : 0;
+    if (this.hitT > 0) this.hitT -= dt;
+    const glow = this.hitT > 0 ? 0.75 : this.protectedNow && !this.dead ? 0.25 + 0.2 * Math.sin(nowMs / 70) : 0;
     if (glow !== this._glow) {
       this._glow = glow;
       for (const m of Object.values(this.mats)) m.emissive.setScalar(glow);
     }
     this.root.rotation.y = this.yaw;
+    // 처치될 때 밀려남 (0.4초 동안 미끄러지듯)
+    if (this.dead && this.knock) {
+      this.knockOff[0] += this.knock[0] * dt; this.knockOff[1] += this.knock[1] * dt;
+      const k = Math.exp(-7 * dt); this.knock[0] *= k; this.knock[1] *= k;
+      this.root.position.x += this.knockOff[0]; this.root.position.z += this.knockOff[1];
+    } else if (!this.dead) this.knock = null;
+    this.flinch = (this.flinch || 0) * Math.exp(-14 * dt);
 
     // 다리
     const sw = Math.sin(this.walk);
@@ -364,7 +378,7 @@ export class RemotePlayer {
 
     // 상체: 달릴 때 앞으로 기울고, 앉으면 살짝 숙임
     const lean = 0.06 * this.walkAmt + 0.14 * this.sprintT + 0.28 * c;
-    this.upper.rotation.x = -lean;
+    this.upper.rotation.x = -lean + (this.flinchHead ? 0.12 : 0.22) * this.flinch;
     this.upper.rotation.y = Math.sin(this.walk) * 0.08 * this.walkAmt;
     // 조준 방향 (상하)
     const p = Math.max(-1.3, Math.min(1.3, this.pitch));
@@ -372,7 +386,7 @@ export class RemotePlayer {
     this.aim.rotation.y = -this.upper.rotation.y + 0.55 * this.sprintT;
     this.aim.rotation.z = -0.3 * this.sprintT;
     this.aim.position.z = 0.04 * this.adsT;
-    this.neck.rotation.x = (p * 0.7 + lean * 0.8);
+    this.neck.rotation.x = (p * 0.7 + lean * 0.8) + (this.flinchHead ? 0.45 : 0.1) * this.flinch;
     this.neck.rotation.y = -this.upper.rotation.y;
 
     // 총구 반동

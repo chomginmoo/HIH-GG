@@ -118,7 +118,7 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 #crosshair.sprint { opacity: 0.25; }
 
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; --c: #fff; --s: 1; }
-#hitmarker i { position: absolute; width: 9px; height: 2.5px; background: var(--c); box-shadow: 0 0 2px rgba(0, 0, 0, 0.7); }
+#hitmarker i { position: absolute; width: calc(11px * var(--s)); height: 3px; background: var(--c); box-shadow: 0 0 2px rgba(0, 0, 0, 0.7); }
 #hitmarker i:nth-child(1) { transform: rotate(45deg) translateX(calc(6px * var(--s))); transform-origin: 0 50%; }
 #hitmarker i:nth-child(2) { transform: rotate(135deg) translateX(calc(6px * var(--s))); transform-origin: 0 50%; }
 #hitmarker i:nth-child(3) { transform: rotate(225deg) translateX(calc(6px * var(--s))); transform-origin: 0 50%; }
@@ -217,9 +217,9 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 #death b { font-size: 20px; font-weight: 800; }
 #death b em { font-style: normal; color: #ff8a7a; }
 #death span { font-size: 14px; color: #e3c9c9; font-weight: 700; }
-#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0) 55%, rgba(200, 0, 0, 0.55) 100%); }
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0) 45%, rgba(200, 0, 0, 0.7) 100%); }
 #hitDir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
-#hitDir i { position: absolute; left: -22px; top: -150px; width: 44px; height: 34px; transform-origin: 22px 150px; }
+#hitDir i { position: absolute; left: -30px; top: -140px; width: 60px; height: 46px; transform-origin: 30px 140px; }
 #hitDir i::before { content: ''; position: absolute; inset: 0; background: rgba(255, 40, 30, 0.85); clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); }
 #result .panel { max-height: 92vh; overflow: auto; }
 #resTitle { font-size: 28px; }

@@ -73,8 +73,8 @@ export class Hud {
   hitmarker(kind) {
     const h = this.el.hit;
     h.style.setProperty('--c', kind === 'body' ? '#ffffff' : '#ff3b30');
-    h.style.setProperty('--s', kind === 'kill' ? '1.6' : '1');
-    this.hitDur = kind === 'kill' ? 0.45 : 0.22;
+    this.hitBase = kind === 'kill' ? 1.7 : kind === 'head' ? 1.25 : 1;
+    this.hitDur = kind === 'kill' ? 0.5 : 0.28;
     this.hitT = this.hitDur;
   }
 
@@ -166,7 +166,7 @@ export class Hud {
     while ($('hitDir').children.length > 4) $('hitDir').firstChild.remove();
   }
   hurt(strength) {
-    $('hurt').animate([{ opacity: Math.min(1, 0.35 + strength) }, { opacity: 0 }], { duration: 500, easing: 'ease-out' });
+    $('hurt').animate([{ opacity: Math.min(1, 0.55 + strength * 1.5) }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
   }
 
   removeLabel(id) {
@@ -215,7 +215,11 @@ export class Hud {
   update(dt, camera, w, h) {
     if (this.hitT > 0) {
       this.hitT -= dt;
-      this.el.hit.style.opacity = String(Math.max(0, this.hitT / this.hitDur));
+      const u = Math.max(0, this.hitT / this.hitDur);
+      this.el.hit.style.opacity = String(Math.min(1, u * 1.6));
+      // 처음에 크게 튀었다가 제자리로 (톡 튀는 X)
+      const pop = 1 + 0.9 * Math.pow(Math.max(0, (u - 0.6) / 0.4), 2);
+      this.el.hit.style.setProperty('--s', (this.hitBase * pop).toFixed(3));
     }
     for (let i = this.nums.length - 1; i >= 0; i--) {
       const n = this.nums[i];

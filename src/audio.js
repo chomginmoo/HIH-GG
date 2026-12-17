@@ -61,7 +61,8 @@ function shot(pitch, len, body, tail) {
   noise(t, 0.08 * len, { type: 'highpass', freq: 1800 * p, gain: 0.5, decay: 0.065 * len });
   const g = noise(t, 0.2 * len + tail * 0.3, { type: 'lowpass', freq: 2600 * p, q: 0.7, gain: 0.85, decay: 0.18 * len + tail * 0.3, sweep: 0.25 });
   if (bus === master) g.connect(verb);
-  tone(t, 0.13 * len, { freq: 150 * p, to: 46, type: 'triangle', gain: 0.85 * body });
+  tone(t, 0.13 * len, { freq: 150 * p, to: 46, type: 'triangle', gain: 1.05 * body });
+  tone(t, 0.09 * len, { freq: 75 * p, to: 38, type: 'sine', gain: 0.6 * body });
   tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
 }
 
@@ -72,7 +73,8 @@ const SND = {
     noise(t, 0.09, { type: 'highpass', freq: 1800 * p, gain: 0.55, decay: 0.07 });
     const g = noise(t, 0.22, { type: 'lowpass', freq: 2600 * p, q: 0.7, gain: 0.9, decay: 0.2, sweep: 0.25 });
     if (bus === master) g.connect(verb);
-    tone(t, 0.14, { freq: 150 * p, to: 48, type: 'triangle', gain: 0.9 });
+    tone(t, 0.14, { freq: 150 * p, to: 48, type: 'triangle', gain: 1.1 });
+    tone(t, 0.1, { freq: 75 * p, to: 40, type: 'sine', gain: 0.6 });
     tone(t, 0.05, { freq: 900 * p, to: 300, type: 'square', gain: 0.05 });
   },
   // 총마다 다른 발사음: 높이(p)·길이·저음 세기를 바꾼 같은 틀
@@ -135,21 +137,31 @@ const SND = {
     tone(t + 0.12, 0.06, { freq: 700, type: 'square', gain: 0.05 });
   },
   // 명중 "띠"
-  hit() { const t = ctx.currentTime; tone(t, 0.07, { freq: 1750, type: 'sine', gain: 0.22 }); tone(t, 0.05, { freq: 3500, type: 'sine', gain: 0.05 }); },
+  // 명중: 높은 "띠" + 둔탁한 "퍽" (맞힌 느낌)
+  hit() {
+    const t = ctx.currentTime;
+    tone(t, 0.07, { freq: 1750, type: 'sine', gain: 0.24 }); tone(t, 0.05, { freq: 3500, type: 'sine', gain: 0.05 });
+    noise(t, 0.05, { type: 'lowpass', freq: 900, q: 1, gain: 0.45, decay: 0.045 });
+    tone(t, 0.08, { freq: 230, to: 110, type: 'triangle', gain: 0.35 });
+  },
   // 머리 명중 "팅"
   headshot() {
     const t = ctx.currentTime;
     tone(t, 0.16, { freq: 2600, type: 'sine', gain: 0.25 });
     tone(t, 0.12, { freq: 3900, type: 'sine', gain: 0.1 });
     tone(t, 0.05, { freq: 5200, type: 'triangle', gain: 0.05 });
+    noise(t, 0.06, { type: 'bandpass', freq: 1500, q: 1.5, gain: 0.5, decay: 0.05 });
+    tone(t, 0.09, { freq: 300, to: 120, type: 'triangle', gain: 0.4 });
   },
   // 처치 "띠링"
   kill() {
     const t = ctx.currentTime;
     tone(t, 0.1, { freq: 1320, type: 'triangle', gain: 0.25 });
     tone(t + 0.09, 0.22, { freq: 1980, type: 'triangle', gain: 0.25 });
+    tone(t, 0.2, { freq: 140, to: 55, type: 'sine', gain: 0.55 });
+    noise(t, 0.12, { type: 'lowpass', freq: 700, gain: 0.35, decay: 0.1 });
   },
-  hurt() { const t = ctx.currentTime; tone(t, 0.12, { freq: 180, to: 90, type: 'sine', gain: 0.5 }); noise(t, 0.08, { type: 'lowpass', freq: 600, gain: 0.3 }); },
+  hurt() { const t = ctx.currentTime; tone(t, 0.16, { freq: 170, to: 70, type: 'sine', gain: 0.7 }); noise(t, 0.1, { type: 'lowpass', freq: 500, gain: 0.45 }); },
   // 점프대: 위로 솟는 "슝"
   pad() { const t = ctx.currentTime; tone(t, 0.35, { freq: 260, to: 1100, type: 'sine', gain: 0.22 }); noise(t, 0.3, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.18, sweep: 2 }); },
   // 물에 빠짐 "첨벙"

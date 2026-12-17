@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bulletHoleTexture } from './textures.js';
 
 const DUST = {
-  concrete: 0xb8b2a6, metal: 0xffd27a, grass: 0x6e9c4a, wood: 0xa8743e, target: 0xff8a3d, water: 0xd8f0ff,
+  concrete: 0xb8b2a6, metal: 0xffd27a, grass: 0x6e9c4a, wood: 0xa8743e, target: 0xff8a3d, hit: 0xd9363e, head: 0xff4a3d, water: 0xd8f0ff,
 };
 
 export class Effects {
@@ -88,7 +88,7 @@ export class Effects {
       d.v.set(normal[0] * (1.5 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4,
         normal[1] * (1.5 + Math.random() * 2.5) + Math.random() * 2.2,
         normal[2] * (1.5 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4);
-      d.s = 0.6 + Math.random() * 0.9;
+      d.s = (kind === 'hit' || kind === 'head' ? 1.1 : 0.6) + Math.random() * 0.9;
       d.spin = Math.random() * 6;
       this._c.setHex(col).multiplyScalar(0.75 + Math.random() * 0.4);
       this.parts.setColorAt(this.pIdx, this._c);

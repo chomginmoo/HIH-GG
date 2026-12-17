@@ -637,6 +637,8 @@ function applyGame(t, d) {
       if (hp < before) {
         audio.play('hurt');
         hud.hurt((before - hp) / maxHp);
+        // 맞으면 화면이 옆으로 툭 기울어짐 (조준 방향은 그대로)
+        camFx.hitRoll += (Math.random() < 0.5 ? -1 : 1) * (1.2 + 4 * Math.min(1, (before - hp) / maxHp)) * DEG;
         const r = remotes.get(d.a);
         if (r) {
           // 화면 위쪽 = 내가 보는 방향, 시계 방향 각도
@@ -655,7 +657,14 @@ function applyGame(t, d) {
       if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
     } else if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
     if (victim) die(d.k, d.w, !!d.f);
-    else { const r = remotes.get(d.v); if (r) r.markDead(); }
+    else {
+      const r = remotes.get(d.v);
+      if (r) {
+        // 쏜 사람 반대쪽으로 밀려 쓰러짐
+        const kp = d.k === me() ? { x: player.pos[0], z: player.pos[2] } : remotes.get(d.k) ? remotes.get(d.k).pos : null;
+        r.markDead(kp && !d.f ? [r.pos.x - kp.x, r.pos.z - kp.z] : null);
+      }
+    }
   }
 }
 
@@ -959,7 +968,7 @@ let sprintRecover = 0;
 let wasSprinting = false;
 let shake = 0;
 let crossGap = 14;
-const camFx = { bob: 0, roll: 0, sprintFov: 0 };
+const camFx = { bob: 0, roll: 0, sprintFov: 0, punch: 0, hitRoll: 0 }; // punch: 쏠 때 시야 살짝 넓어짐, hitRoll: 맞을 때 고개 기울어짐
 let fpsFrames = 0, fpsTime = 0, fpsShown = 0;
 const fpsSamples = [];
 let playStart = 0;
@@ -1120,10 +1129,12 @@ function playFrame(dt, now) {
   // 조준경을 보면 조금 흔들림 (앉으면 절반)
   const scoped = !!gunDef.scope && adsT > 0.85;
   const swayK = scoped ? (player.crouching ? 0.5 : 1) * 0.12 * DEG : 0;
+  camFx.punch *= Math.exp(-16 * dt);
+  camFx.hitRoll *= Math.exp(-9 * dt);
   camera.rotation.set(
     player.pitch + gun.recoilP * DEG + (Math.random() - 0.5) * shake + Math.sin(now * 1.1) * swayK,
     player.yaw + gun.recoilY * DEG + (Math.random() - 0.5) * shake + Math.sin(now * 0.7 + 1) * swayK * 1.3,
-    camFx.roll,
+    camFx.roll + camFx.hitRoll,
   );
   if (dead) {
     // 쓰러지는 시점: 눈높이가 바닥으로, 고개가 기울고, 처치한 사람 쪽으로 천천히 돌아봄
@@ -1138,7 +1149,7 @@ function playFrame(dt, now) {
       camera.rotation.y = player.yaw;
     }
   }
-  const zoom = (1 + ((gunDef.scope || gunDef.adsZoom) - 1) * adsT) / (1 + 0.06 * camFx.sprintFov);
+  const zoom = (1 + ((gunDef.scope || gunDef.adsZoom) - 1) * adsT) / (1 + 0.06 * camFx.sprintFov) / (1 + camFx.punch);
   const fv = vfov(settings.fov, camera.aspect, zoom);
   if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
@@ -1216,8 +1227,9 @@ function onResult(res, d, now, agg, pellet) {
     // 쏜 사람 화면 기준으로 판정 → 호스트에게 알림. 명중 표시는 바로 (호스트가 막으면 체력만 안 줄어듦)
     const r = res.target, head = res.part === 'head';
     const counts = phase() === 'play' && !r.protectedNow;
-    fx.burst(res.point, [-d[0], -d[1], -d[2]], 'target', counts ? (head ? 9 : 5) : 3);
+    fx.burst(res.point, [-d[0], -d[1], -d[2]], counts ? (head ? 'head' : 'hit') : 'target', counts ? (head ? 14 : 8) / (pellet ? 2 : 1) : 3);
     if (counts) {
+      r.hitFx(head);
       addAgg(agg, r, res);
       toHost('hit', { v: r.id, part: res.part, dist: Math.round(res.dist * 100) / 100, w: gunDef.key, s: shotSeq, t: Math.round(shotClock) });
     }
@@ -1226,7 +1238,7 @@ function onResult(res, d, now, agg, pellet) {
     if (!t.alive) return;
     if (t.hp === t.maxHp) ttkStart.set(t, now);
     const killed = t.damage(res.dmg);
-    fx.burst(res.point, [-d[0], -d[1], -d[2]], 'target', res.part === 'head' ? 9 : 5);
+    fx.burst(res.point, [-d[0], -d[1], -d[2]], res.part === 'head' ? 'head' : 'hit', (res.part === 'head' ? 14 : 8) / (pellet ? 2 : 1));
     const g = addAgg(agg, t, res);
     if (killed) g.killed = true;
     BF.lastHit = { part: res.part, dmg: res.dmg, dist: res.dist, killed };
@@ -1296,7 +1308,8 @@ function shoot(gst, now) {
   const res0 = results[0][0];
   netShot(res0.kind === 'world' ? { e: r3(res0.point), k: 'world', n: r3(res0.normal), s: res0.sound } : { e: r3(res0.point), k: res0.kind === 'target' ? 'player' : 'none' });
 
-  vm.fire();
+  vm.fire(gunDef.recoil.kick);
+  camFx.punch = Math.min(0.06, camFx.punch + 0.012 * gunDef.recoil.kick * (1 - adsT * 0.5));
   audio.play(gunDef.sound);
   shake += 0.0025 * (gunDef.pellets > 1 || gunDef.scope ? 2 : 1);
   // 총구 위치 (화면상 총구를 지나는 광선). 조준경으로 볼 때는 화면 아래 가운데에서

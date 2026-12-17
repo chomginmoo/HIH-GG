@@ -102,12 +102,14 @@ export class ViewModel {
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
 
-  fire() {
-    this.kz += 0.032; this.kr += 0.045; this.kroll += (Math.random() - 0.5) * 0.05;
+  // k: 무기별 반동 세기 (소총 1, 저격·산탄 2 정도)
+  fire(k = 1) {
+    const m = 0.7 + 0.5 * Math.min(2.5, k);
+    this.kz += 0.05 * m; this.kr += 0.07 * m; this.kroll += (Math.random() - 0.5) * 0.08 * m;
     this.flash.visible = true;
     this.flashLife = 0.04;
     this.flash.material.rotation = Math.random() * Math.PI * 2;
-    const s = 0.08 + Math.random() * 0.05;
+    const s = 0.11 + Math.random() * 0.07;
     this.flash.scale.set(s, s, s);
   }
 

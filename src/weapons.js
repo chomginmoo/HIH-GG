@@ -52,15 +52,15 @@ function gun(key, o) {
 
 export const WEAPONS = {
   // ── 돌격병: 돌격소총
-  AssaultRifle_2: gun('AssaultRifle_2', { cls: 'assault', name: 'AK 표준형', body: 25, head: 50, rpm: 600, auto: true, mag: 30, reload: 2.2, falloff: 'rifle', note: '돌격병 기본 총' }),
-  AssaultRifle2_2: gun('AssaultRifle2_2', { cls: 'assault', name: 'M4 표준형', body: 23, head: 46, rpm: 720, auto: true, mag: 30, reload: 2.0, falloff: 'rifle', note: '무난한 만능형', spread: { ads: 0.1 } }),
-  AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M4 점사형', body: 32, head: 64, rpm: 900, burst: { n: 3, gap: 0.35 }, mag: 30, reload: 2.1, falloff: 'rifle', note: '3발 점사, 점사 사이 0.35초', recoil: { up: 0.3 } }),
+  AssaultRifle_2: gun('AssaultRifle_2', { cls: 'assault', name: 'AK 표준형', body: 18, head: 36, rpm: 600, auto: true, mag: 30, reload: 2.2, falloff: 'rifle', note: '돌격병 기본 총' }),
+  AssaultRifle2_2: gun('AssaultRifle2_2', { cls: 'assault', name: 'M4 표준형', body: 16, head: 32, rpm: 720, auto: true, mag: 30, reload: 2.0, falloff: 'rifle', note: '무난한 만능형', spread: { ads: 0.1 } }),
+  AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M4 점사형', body: 22, head: 44, rpm: 900, burst: { n: 3, gap: 0.35 }, mag: 30, reload: 2.1, falloff: 'rifle', note: '3발 점사, 점사 사이 0.35초', recoil: { up: 0.3 } }),
   // ── 돌파병: 기관단총
-  SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'PDW', body: 18, head: 36, rpm: 900, auto: true, mag: 40, reload: 2.0, falloff: 'smg', sound: 'smg', note: '돌파병 기본 총' }),
-  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '머신 피스톨', body: 15, head: 30, rpm: 1100, auto: true, mag: 25, reload: 1.5, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '이동 120%, 10m부터 데미지 감소', spread: { hip: 1.25, ads: 0.35 } }),
+  SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'PDW', body: 13, head: 26, rpm: 900, auto: true, mag: 40, reload: 2.0, falloff: 'smg', sound: 'smg', note: '돌파병 기본 총' }),
+  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '머신 피스톨', body: 11, head: 22, rpm: 1100, auto: true, mag: 25, reload: 1.5, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '이동 120%, 10m부터 데미지 감소', spread: { hip: 1.25, ads: 0.35 } }),
   // ── 중화기병: 대형 불펍
-  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 22, head: 44, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
-  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 30, head: 60, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 0.3 } }),
+  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 15, head: 30, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
+  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 21, head: 42, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 0.3 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: '볼트 저격총', body: 80, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '저격수 기본 총' }),
   SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: '대구경 저격총', body: 100, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
