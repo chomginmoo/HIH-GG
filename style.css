@@ -310,3 +310,4 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 #chatBox small { font-weight: 800; padding: 6px 8px; border-radius: 6px; background: rgba(255, 216, 77, 0.9); color: #1b2638; }
 #chatBox small.team { background: #2e6fb0; color: #fff; }
 #chatInput { flex: 1; font: inherit; font-size: 14px; color: #fff; padding: 7px 10px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(15, 22, 34, 0.8); outline: none; }
+.screen .panel { max-height: 96vh; overflow-y: auto; }
