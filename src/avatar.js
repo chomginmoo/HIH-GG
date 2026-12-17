@@ -210,8 +210,7 @@ export class RemotePlayer {
   setGun(url) {
     if (!url || url === this.gunUrl) return;
     this.gunUrl = url;
-    const key = (url.match(/([^/]+)\.glb$/) || [])[1];
-    this.gunDef = Object.values(WEAPONS).find((w) => w.key === key) || null;
+    this.gunDef = Object.values(WEAPONS).find((w) => w.model === url) || null;
     this.rstyle = reloadStyle(this.gunDef);
     loadGun(url).then((src) => {
       if (!src || this.disposed || this.gunUrl !== url) return;

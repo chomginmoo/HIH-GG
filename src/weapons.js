@@ -45,6 +45,7 @@ function gun(key, o) {
     adsZoom: 1.3, scope: 0, adsTime: 0.06, speedMul: 1, range: 300, silent: false,
     falloff: 'none', sound: 'rifle',
     ...o,
+    model: `assets/guns/${o.model || key}.glb`, // o.model 은 파일 이름만 (경로를 덮어쓰지 않게 뒤에서 다시)
     spread: { ...SP[kind], ...(o.spread || {}) },
     recoil: { ...RC[kind], ...(o.recoil || {}) },
     draw: o.draw ?? DRAW[kind],
@@ -59,9 +60,10 @@ export const WEAPONS = {
   // ── 돌파병: 기관단총
   SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'PDW', body: 10, head: 20, rpm: 900, auto: true, mag: 40, reload: 2.0, falloff: 'smg', sound: 'smg', note: '돌파병 기본 총' }),
   SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '머신 피스톨', body: 8, head: 16, rpm: 1100, auto: true, mag: 25, reload: 1.5, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '이동 120%, 10m부터 데미지 감소', spread: { hip: 1.25, ads: 0.35 } }),
-  // ── 중화기병: 대형 불펍
-  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', name: '대용량 불펍', body: 20, head: 40, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
-  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', name: '중구경 불펍', body: 28, head: 56, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 1.0, side: 0.38 } }),
+  // ── 중화기병: 기관총 (모델: Ultimate Low Poly Guns 의 M249·PKM, CC-BY 4.0 TastyTony·Pichuliru)
+  //    키 이름(Bullpup_1·3)은 저장된 장비·통신과 맞추려고 그대로 둠
+  Bullpup_1: gun('Bullpup_1', { cls: 'heavy', model: 'M249', name: '대용량 기관총', body: 20, head: 40, rpm: 700, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '중화기병 기본 총' }),
+  Bullpup_3: gun('Bullpup_3', { cls: 'heavy', model: 'PKM', name: '중구경 기관총', body: 28, head: 56, rpm: 500, auto: true, mag: 60, reload: 4.0, falloff: 'rifle', sound: 'heavy', note: '한 발이 셈, 연사 느림', recoil: { up: 1.0, side: 0.38 } }),
   // 바주카포: 로켓이 날아가 터짐. 직격은 한 방, 폭발은 4m 안에서 가까울수록 셈 (쏜 사람도 다침)
   Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', speedMul: 0.92, maxHits: 8, rocket: { speed: 42, radius: 4, direct: 160, max: 83, min: 15, life: 5 }, note: '직격 한 방, 폭발 4m (나도 다침)', recoil: { up: 5, upVar: 0.8, side: 1.2, recover: 5, kick: 3 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)

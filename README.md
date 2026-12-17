@@ -20,7 +20,7 @@
 |---|---|---|---|
 | 돌격병 | 100 | 100% | AK 표준형, M4 표준형, M4 점사형(3발) |
 | 돌파병 | 90 | 110% | PDW, 머신 피스톨(이동 120%) |
-| 중화기병 | 150 | 85% | 대용량 불펍(100발), 중구경 불펍, 바주카포(직격 한 방·폭발 4m, 나도 다침) |
+| 중화기병 | 150 | 85% | 대용량 기관총(100발), 중구경 기관총, 바주카포(직격 한 방·폭발 4m, 나도 다침) |
 | 저격수 | 90 | 100% | 볼트 저격총, 대구경 저격총(몸 한 방), 반자동 저격총 — 오른쪽 클릭 조준경 |
 | 근접전병 | 100 | 105% | 펌프·반자동 산탄총(한 발씩 장전), 2연발 산탄총 |
 
@@ -58,5 +58,6 @@
 
 ## 출처
 - 총 모델: Quaternius, Ultimate Gun Pack (CC0)
+- 기관총 모델(M249·PKM): TastyTony (https://sketchfab.com/TastyTony) · Pichuliru (https://www.patreon.com/Pichuliru), Ultimate Low Poly Guns, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — 팔레트 색을 면마다 재질로 바꾸고 GLB로 변환함 (`tools/blend2obj.py`)
 - 3D 라이브러리: three.js (MIT)
 - 접속 라이브러리: Trystero (MIT)
