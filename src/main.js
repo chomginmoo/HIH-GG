@@ -4,6 +4,8 @@ import { DEFAULT_SETTINGS, TICK, BODY } from './config.js';
 import { WEAPONS } from './weapons.js';
 import { CLASSES, cleanLoadout, slotsOf } from './classes.js';
 import { ClassMenu } from './classmenu.js';
+import { playIntro } from './intro.js';
+import { startXmas } from './xmas.js';
 import { buildMap, buildSky } from './map.js';
 import { Player } from './player.js';
 import { Effects } from './effects.js';
@@ -207,6 +209,7 @@ $('btnCopyCode').addEventListener('click', () => copyText(net ? net.code : '', '
 $('btnCopyLink').addEventListener('click', () => copyText(net ? inviteLink(net.code) : '', '초대 링크를 복사했어요'));
 $('btnLbCopy').addEventListener('click', () => copyText(net ? net.code : '', '코드를 복사했어요'));
 $('btnLbLink').addEventListener('click', () => copyText(net ? inviteLink(net.code) : '', '초대 링크를 복사했어요'));
+$('lbRows').addEventListener('click', (e) => { if (e.target.closest('[data-invite]')) copyText(net ? inviteLink(net.code) : '', '초대 링크를 복사했어요. 친구에게 보내 주세요'); });
 $('btnLbLeave').addEventListener('click', toMenu);
 $('btnLbSettings').addEventListener('click', () => openSettings());
 $('btnWarm').addEventListener('click', () => { show('lobby', false); requestLock(); });
@@ -364,6 +367,8 @@ function toMenu() {
   state = 'menu'; paused = false;
   show('pause', false); show('lockPrompt', false); hud.show(false);
   show('title', true);
+  // 메뉴로 돌아오면 버튼들이 다시 톡톡 올라옴
+  const t = $('title'); t.classList.remove('enter'); void t.offsetWidth; t.classList.add('enter');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
@@ -723,6 +728,7 @@ function sortedList() {
   return (match ? match.list.slice() : []).sort((a, b) => b[2] - a[2] || a[3] - b[3] || b[4] - a[4]);
 }
 
+const MINI_HAT = '<svg class="hat" viewBox="0 0 120 90" aria-hidden="true"><path d="M14 66 C30 30 60 6 92 10 C104 12 110 22 104 34 C96 26 86 26 78 34 C70 44 66 56 64 66 Z" fill="#e8434f" stroke="#2a1f3d" stroke-width="6" stroke-linejoin="round"/><rect x="6" y="60" width="72" height="20" rx="10" fill="#fff" stroke="#2a1f3d" stroke-width="6"/><circle cx="104" cy="38" r="12" fill="#fff" stroke="#2a1f3d" stroke-width="6"/></svg>';
 function renderLobby() {
   if (!net || mode !== 'room') return;
   $('lbCode').textContent = net.code;
@@ -730,27 +736,49 @@ function renderLobby() {
   const rows = match ? match.list.slice() : [[me(), nick, 0, 0, 0, 1, 0, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0, 0])];
   const tdm = !!match && match.cfg.mode === 'tdm';
   if (tdm) rows.sort((a, b) => a[7] - b[7]);
-  const html = rows.map((r) => {
+  // 참가자 카드: 개인전은 8칸, 팀전은 팀마다 4칸. 빈 칸을 누르면 초대 링크 복사
+  const card = (r) => {
     const [id, n, , , , , ready, team] = r;
-    const tc = tdm ? `<td class="team t${team}">${TEAM_NAME[team] || ''}</td>` : '<td class="team">—</td>';
     const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
-    const st = id === hostId ? '<td class="hostTag">방장</td>' : ready ? '<td class="ready">준비 완료</td>' : '<td class="wait">기다리는 중</td>';
-    const pg = id === me() ? '<td>나</td>' : pings.get(id) ? `<td class="${pingColor(pings.get(id))}">${pings.get(id)}ms</td>` : '<td>…</td>';
-    return `<tr class="${id === me() ? 'me' : ''}"><td><i style="background:${c}"></i>${escapeHtml(n)}</td>${tc}${st}${pg}</tr>`;
-  }).join('');
+    const badge = id === hostId ? '<span class="badge host">방장</span>' : ready ? '<span class="badge ready">준비 완료</span>' : '<span class="badge wait">기다리는 중</span>';
+    const pg = pings.get(id);
+    const ping = id === me() ? '' : pg ? `<small class="ping ${pingColor(pg)}">${pg}ms</small>` : '<small class="ping">…</small>';
+    return `<div class="pCard${id === me() ? ' me' : ''}${tdm ? ' t' + team : ''}${ready || id === hostId ? ' isReady' : ''}" data-id="${id}"><div class="pAva" style="--c:${c}"><i></i>${MINI_HAT}</div><b>${escapeHtml(n)}</b>${badge}${ping}</div>`;
+  };
+  const empty = (k) => `<button class="pCard empty" data-invite="1" data-id="empty${k}"><span>+</span><small>친구 초대</small></button>`;
+  let html = '';
+  if (tdm) {
+    for (const t of [0, 1]) {
+      const mem = rows.filter((r) => r[7] === t);
+      html += `<div class="teamLabel t${t}">${TEAM_NAME[t]} 팀 <small>${mem.length}/4</small></div>`;
+      html += mem.map(card).join('') + Array.from({ length: Math.max(0, 4 - mem.length) }, (_, k) => empty(t * 4 + k)).join('');
+    }
+  } else {
+    html = rows.map(card).join('') + Array.from({ length: Math.max(0, MAX_PLAYERS - rows.length) }, (_, k) => empty(k)).join('');
+  }
   const tb = $('lbRows');
-  if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
+  tb.classList.toggle('tdm', tdm);
+  if (tb._html !== html) {
+    // 새로 들어온 사람 카드만 톡 튀어나오게 (핑이 바뀔 때마다 다시 움직이지 않도록)
+    const seen = tb._ids;
+    tb._html = html; tb.innerHTML = html;
+    tb._ids = new Set(rows.map((r) => r[0]));
+    if (seen) for (const el of tb.querySelectorAll('.pCard:not(.empty)')) if (!seen.has(el.dataset.id)) el.classList.add('new');
+  }
   const cfg = (match && match.cfg) || { mode: 'ffa', target: 25, time: 8 };
   // 목표 킬 버튼: 개인전 10/25/40, 팀전 30/50/75
   const tv = cfg.mode === 'tdm' ? [30, 50, 75] : [10, 25, 40];
   [...$('cfgTarget').children].forEach((b, i) => { b.dataset.v = tv[i]; b.textContent = tv[i]; });
   for (const b of $('cfgMode').children) b.classList.toggle('on', b.dataset.v === cfg.mode);
   $('lbMode').textContent = tdm ? '팀 데스매치' : '개인전';
+  $('lbMode').classList.toggle('tdm', tdm);
   $('btnTeam').classList.toggle('hidden', !tdm);
   if (tdm) $('btnTeam').textContent = `${TEAM_NAME[1 - (teamOf(me()) === 1 ? 1 : 0)]} 팀으로 옮기기`;
   for (const b of $('cfgTarget').children) b.classList.toggle('on', +b.dataset.v === cfg.target);
   for (const b of $('cfgTime').children) b.classList.toggle('on', +b.dataset.v === cfg.time);
   $('lbCfg').classList.toggle('locked', !isHost);
+  document.querySelector('.lbSide').classList.toggle('locked', !isHost);
+  $('lbCount').textContent = `${rows.length} / ${MAX_PLAYERS}명`;
   const btn = $('btnReady');
   const n = rows.length;
   if (isHost) {
@@ -758,11 +786,13 @@ function renderLobby() {
     btn.textContent = '경기 시작';
     btn.disabled = !can;
     btn.classList.remove('on');
+    btn.classList.toggle('go', !!can);
     $('lbStatus').textContent = n < 2 ? '친구가 들어오면 시작할 수 있어요. 방 코드를 알려 주세요.' : can ? '모두 준비됐어요. 경기를 시작하세요!' : '모두 [준비]를 누르면 시작할 수 있어요.';
   } else {
     btn.disabled = false;
     btn.textContent = myReady ? '준비 완료 (취소)' : '준비';
     btn.classList.toggle('on', myReady);
+    btn.classList.toggle('go', !myReady);
     $('lbStatus').textContent = `방장이 ${tdm ? '팀 데스매치' : '개인전'} · 목표 ${tdm ? '팀 ' : ''}${cfg.target}킬 · ${cfg.time}분으로 정했어요. ${myReady ? '방장이 시작하길 기다리는 중…' : '[준비]를 눌러 주세요.'}`;
   }
 }
@@ -1382,7 +1412,11 @@ const BF = {
 };
 window.BF = BF;
 
-// ── 시작
+// ── 시작: 입장 애니메이션이 도는 동안 불러오고, 둘 다 끝나면 메뉴가 차례로 올라옴
+let introDone = false, bootDone = false;
+const maybeEnter = () => { if (introDone && bootDone) $('title').classList.add('enter'); };
+startXmas();
+playIntro(() => { introDone = true; maybeEnter(); });
 async function boot() {
   resize();
   applySettings();
@@ -1399,6 +1433,7 @@ async function boot() {
   menuFrame(0); render();
   state = 'menu';
   show('loading', false);
+  bootDone = true; maybeEnter();
   preloadNet();
   // 나머지 총 모델은 뒤에서 미리 받아 둠 (바꿀 때 멈칫하지 않게)
   for (const w of Object.values(WEAPONS)) vm.preload(w.model).catch(() => {});
