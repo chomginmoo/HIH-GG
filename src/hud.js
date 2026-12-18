@@ -104,6 +104,18 @@ export class Hud {
     setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
   }
 
+  // 멀티 킬: 화면 가운데 위에 크게 (n = 짧은 사이 처치 수, 2부터)
+  multiKill(n) {
+    const names = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
+    let el = document.getElementById('multiKill');
+    if (!el) { el = document.createElement('div'); el.id = 'multiKill'; this.el.hud.appendChild(el); }
+    el.innerHTML = `<b>${names[n] || '멀티 킬'}</b>${n > 5 ? `<small>${n}명 연속!</small>` : ''}`;
+    el.className = 'lv' + Math.min(5, n);
+    void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this._mk);
+    this._mk = setTimeout(() => el.classList.remove('on'), 1700);
+  }
+
   killStreak(text) {
     const row = document.createElement('div');
     row.className = 'kf me';

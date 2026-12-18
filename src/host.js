@@ -254,7 +254,8 @@ export class HostMatch {
     V.alive = false; V.d++; V.streak = 0; V.hp = 0;
     V.respawnAt = this.now() + RESPAWN_MS;
     A.k++; A.streak++; A.best = Math.max(A.best, A.streak);
-    const msg = { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak };
+    // ah·am: 처치한 사람의 남은 체력 (처치 화면에 보여 줌)
+    const msg = { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak, ah: A.hp, am: A.maxHp };
     if (fell) msg.f = 1;
     this.io.send('kill', msg);
     if (this.tdm) {

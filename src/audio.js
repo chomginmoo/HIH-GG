@@ -196,6 +196,13 @@ const SND = {
     noise(t, 0.06, { type: 'bandpass', freq: 1500, q: 1.5, gain: 0.5, decay: 0.05 });
     tone(t, 0.09, { freq: 300, to: 120, type: 'triangle', gain: 0.4 });
   },
+  // 멀티 킬: 처치 수만큼 올라가는 화음 (2 = 더블)
+  multi(n = 2) {
+    const t = ctx.currentTime + 0.12;
+    const notes = [784, 988, 1175, 1319, 1568, 1760];
+    for (let i = 0; i < Math.min(n + 1, notes.length); i++) tone(t + i * 0.07, 0.2, { freq: notes[i], type: 'square', gain: 0.07 });
+    tone(t + Math.min(n + 1, notes.length) * 0.07, 0.4, { freq: notes[Math.min(n + 1, notes.length - 1)] * 2, type: 'triangle', gain: 0.16 });
+  },
   // 처치 "띠링"
   kill() {
     const t = ctx.currentTime;
@@ -231,7 +238,7 @@ const IMPACT = {
   wood: (t) => noise(t, 0.05, { type: 'bandpass', freq: 900, q: 2, gain: 0.14 }),
 };
 
-export function play(name) { if (ctx && SND[name]) SND[name](); }
+export function play(name, arg) { if (ctx && SND[name]) SND[name](arg); }
 export function playStep(surface, loud = 1) { if (ctx) (STEP[surface] || STEP.concrete)(ctx.currentTime, loud); }
 
 // 다른 사람이 낸 소리: 거리만큼 작게, 방향(pan -1 왼쪽 ~ 1 오른쪽)에 맞춰 좌우로

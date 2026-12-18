@@ -95,7 +95,7 @@
 #intro.s1 .inSkip { opacity: 0.9; }
 
 /* ───────── 공통 창 (설정·조작법·일시정지·결과·클래스 등) ───────── */
-#pause, #settings, #help, #lobby, #result, #classSel, #join, #connecting { background: rgba(14, 18, 48, 0.5); backdrop-filter: blur(3px); }
+#pause, #settings, #help, #records, #lobby, #result, #classSel, #join, #connecting { background: rgba(14, 18, 48, 0.5); backdrop-filter: blur(3px); }
 .panel {
   position: relative; padding-top: 34px;
   background: linear-gradient(180deg, #34479a 0%, #26357a 40%, #1f2b66 100%);
@@ -440,3 +440,42 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
 #intro .inTree { left: 8%; bottom: 9%; width: clamp(70px, 9vw, 130px); transform: translateY(140%); transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.35s; }
 #intro .inSnowman { right: 9%; bottom: 7%; width: clamp(70px, 9vw, 130px); transform: translateY(140%); transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.5s; }
 #intro.s1 .inTree, #intro.s1 .inSnowman { transform: none; }
+
+/* ── 내 전적 */
+#records { z-index: 30; }
+.recSince { margin: -2px 0 10px; }
+.recTiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.recTiles > div { background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.16); border-radius: 12px; padding: 8px 6px 7px; text-align: center; }
+.recTiles small { display: block; font: 400 13px/1.2 var(--kr); color: var(--soft); }
+.recTiles b { display: block; font: 400 24px/1.2 var(--disp); color: #fff; text-shadow: var(--sw); margin-top: 2px; }
+.recTiles > div.hi b { color: var(--gold); }
+.recTiles em { font-style: normal; font: 400 13px var(--kr); color: var(--soft); margin-left: 2px; }
+.recH { font-size: 17px; margin: 2px 0 8px; }
+.recGuns { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; min-height: 24px; }
+.recGuns .g { display: grid; grid-template-columns: 110px 1fr 44px; align-items: center; gap: 10px; font: 400 15px var(--kr); }
+.recGuns .g i { display: block; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.recGuns .g i em { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--goldD), var(--gold)); }
+.recGuns .g span:last-child { text-align: right; color: var(--gold); }
+.recGuns .none { font: 400 14px var(--kr); color: var(--soft); }
+@media (max-width: 560px) { .recTiles { grid-template-columns: repeat(2, 1fr); } }
+
+/* ── 처치 화면: 나를 처치한 사람 */
+#deathCard { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 230px; margin: 2px 0 4px; padding: 8px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.32); }
+#deathCard.hidden { display: none; }
+#deathCard .dcTop { display: flex; align-items: center; gap: 8px; }
+#deathCard #dcSkin { width: 14px; height: 14px; border-radius: 4px; border: 2px solid #fff; flex: none; }
+#death #dcNick { font-size: 18px; color: #fff; }
+#death #dcWeapon { margin-left: auto; font-size: 14px; color: var(--gold); }
+#deathCard .dcHp { height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+#deathCard .dcHp i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #ff5d5d, #ff9a6a); transition: width 0.4s; }
+#death #dcInfo { margin: 0; font-size: 12.5px; color: #f1dede; }
+
+/* ── 멀티 킬 알림 (더블 킬부터) */
+#multiKill { position: absolute; left: 50%; top: 30%; transform: translate(-50%, 0) scale(0.6); opacity: 0; pointer-events: none; text-align: center; transition: opacity 0.35s, transform 0.35s; }
+#multiKill.on { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity 0.08s, transform 0.18s cubic-bezier(.2, 1.8, .4, 1); }
+#multiKill b { display: block; font: 400 46px/1 var(--disp); color: #fff; letter-spacing: 1px; text-shadow: var(--o2d), 0 6px 18px rgba(0, 0, 0, 0.35); }
+#multiKill small { display: block; margin-top: 4px; font: 400 18px var(--kr); color: #fff; text-shadow: var(--o2); }
+#multiKill.lv2 b { color: #fff; }
+#multiKill.lv3 b { color: var(--gold); }
+#multiKill.lv4 b { color: #ff9a3c; font-size: 52px; }
+#multiKill.lv5 b { color: var(--red); font-size: 58px; }

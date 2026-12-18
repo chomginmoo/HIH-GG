@@ -19,6 +19,7 @@ import { RemotePlayer, SKINS } from './avatar.js';
 import { HostMatch, RESPAWN_MS } from './host.js';
 import { Rockets, distToBox, splashDamage } from './rockets.js';
 import { SWING_TIME, HIT_AT } from './knifeanim.js';
+import { loadRecords, saveRecords, clearRecords } from './records.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -243,7 +244,7 @@ $('btnQuit').addEventListener('click', toMenu);
 nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame('practice'); });
 
 function closeOverlay() {
-  show('help', false); show('settings', false);
+  show('help', false); show('settings', false); show('records', false);
   if (classMenu.isOpen) return;
   if (state === 'play' && !locked) {
     paused = true;
@@ -662,18 +663,29 @@ function applyGame(t, d) {
     if (d.self) {
       // 자폭 (바주카포에 내가 맞음)
       hud.killfeed(nickOf(d.v), `${d.w} 자폭`, '', false, victim, teamOf(d.v));
-      if (victim) die(d.v, d.w, false, true);
+      otherMulti.delete(d.v);
+      if (victim) { recDeath(); die(d.v, d.w, false, true); }
       else { const r = remotes.get(d.v); if (r) r.markDead(null); }
       return;
     }
     const mine = !!d.k && d.k === me();
     if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim, teamOf(d.v));
     else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
+    otherMulti.delete(d.v);
     if (mine) {
       hud.hitmarker('kill'); audio.play('kill');
       if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
-    } else if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
-    if (victim) die(d.k, d.w, !!d.f);
+      const n = myMultiKill();
+      recKill(d, n);
+    } else if (d.k) {
+      if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
+      // 다른 사람의 멀티 킬은 처치 알림 줄에
+      const now = performance.now(), m = otherMulti.get(d.k);
+      const n = m && now - m.at <= MULTI_MS ? m.n + 1 : 1;
+      otherMulti.set(d.k, { n, at: now });
+      if (n >= 2) hud.killStreak(`${nickOf(d.k)} ${MULTI_NAME[n] || `${n}명 멀티 킬`}!`);
+    }
+    if (victim) { recDeath(); die(d.k, d.w, !!d.f, false, d); }
     else {
       const r = remotes.get(d.v);
       if (r) {
@@ -685,9 +697,97 @@ function applyGame(t, d) {
   }
 }
 
-function die(killer, weapon, fell = false, self = false) {
+// ── 멀티 킬: 앞 처치에서 4초 안에 또 처치하면 이어짐 (2 = 더블 킬)
+const MULTI_MS = 4000;
+const MULTI_NAME = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
+let myMulti = 0, myMultiAt = -1e9;
+const otherMulti = new Map(); // 다른 사람 id → {n, at}
+function myMultiKill() {
+  const now = performance.now();
+  myMulti = now - myMultiAt <= MULTI_MS ? myMulti + 1 : 1;
+  myMultiAt = now;
+  if (myMulti >= 2) { hud.multiKill(myMulti); audio.play('multi', myMulti); }
+  return myMulti;
+}
+
+// ── 내 전적 (친구 방 경기만)
+let rec = loadRecords();
+const keyOfName = (name) => Object.keys(WEAPONS).find((k) => WEAPONS[k].name === name) || null;
+function recKill(d, multi) {
+  rec.kills++;
+  if (d.h) rec.heads++;
+  rec.bestStreak = Math.max(rec.bestStreak, Number(d.s) || 0);
+  rec.bestMulti = Math.max(rec.bestMulti, multi);
+  const k = keyOfName(d.w);
+  if (k) rec.weapons[k] = (rec.weapons[k] || 0) + 1;
+  const r = remotes.get(d.v);
+  if (r && !d.f) rec.farKill = Math.max(rec.farKill, Math.round(Math.hypot(r.pos.x - player.pos[0], r.pos.y - player.pos[1], r.pos.z - player.pos[2])));
+  saveRecords(rec);
+}
+function recDeath() { rec.deaths++; saveRecords(rec); }
+let recSaveAt = 0;
+function recTick(dt) {
+  if (mode !== 'room' || phase() !== 'play') return;
+  rec.playSec += dt;
+  const now = performance.now();
+  if (now - recSaveAt > 15000) { recSaveAt = now; saveRecords(rec); }
+}
+window.addEventListener('pagehide', () => saveRecords(rec));
+
+function renderRecords() {
+  rec = loadRecords();
+  const R = rec, pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const kd = R.deaths ? (R.kills / R.deaths).toFixed(2) : R.kills.toFixed(2);
+  const min = Math.round(R.playSec / 60);
+  const time = min >= 60 ? `${Math.floor(min / 60)}<em>시간</em> ${min % 60}<em>분</em>` : `${min}<em>분</em>`;
+  const tiles = [
+    ['처치', R.kills, true], ['죽음', R.deaths], ['K/D', kd, true], ['머리 처치', `${pct(R.heads, R.kills)}<em>%</em>`],
+    ['경기', R.matches], ['승리', `${R.wins}<em>(${pct(R.wins, R.matches)}%)</em>`, true], ['최고 연속 처치', R.bestStreak],
+    ['최고 멀티 킬', R.bestMulti >= 2 ? (MULTI_NAME[R.bestMulti] || `${R.bestMulti}명`) : '-'],
+    ['가장 먼 처치', `${R.farKill}<em>m</em>`], ['플레이 시간', time],
+  ];
+  $('recTiles').innerHTML = tiles.map(([n, v, hi]) => `<div class="${hi ? 'hi' : ''}"><small>${n}</small><b>${v}</b></div>`).join('');
+  const guns = Object.entries(R.weapons).filter(([k, v]) => WEAPONS[k] && v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const top = guns.length ? guns[0][1] : 1;
+  $('recGuns').innerHTML = guns.length
+    ? guns.map(([k, v]) => `<div class="g"><span>${escapeHtml(WEAPONS[k].name)}</span><i><em style="width:${Math.round((v / top) * 100)}%"></em></i><span>${v}</span></div>`).join('')
+    : '<div class="none">아직 처치 기록이 없어요. 친구 방에서 경기를 해 보세요!</div>';
+  const d = new Date(R.since);
+  $('recSince').textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일부터 기록`;
+}
+$('btnRecords').addEventListener('click', () => { renderRecords(); show('records', true); });
+$('btnRecClose').addEventListener('click', () => show('records', false));
+$('btnRecClear').addEventListener('click', () => {
+  if (!confirm('내 전적을 모두 지울까요? 되돌릴 수 없어요.')) return;
+  rec = clearRecords(); renderRecords();
+});
+
+let deathZoom = 1;
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// 처치한 사람 머리 위 빨간 표시 (벽 너머로도 보임)
+const killerMark = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ff4d5a'; g.strokeStyle = '#2a1f3d'; g.lineWidth = 6; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(10, 14); g.lineTo(54, 14); g.lineTo(32, 52); g.closePath(); g.stroke(); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true }));
+  m.scale.set(0.045, 0.045, 1); m.renderOrder = 999; m.visible = false;
+  return m;
+})();
+scene.add(killerMark);
+function updateKillerMark(now) {
+  const kr = dead && deathBy && remotes.get(deathBy.id);
+  killerMark.visible = !!(kr && kr.seen);
+  if (!killerMark.visible) return;
+  killerMark.position.set(kr.pos.x, kr.pos.y + kr.height + 0.45 + Math.sin(now * 5) * 0.06, kr.pos.z);
+}
+function die(killer, weapon, fell = false, self = false, info = null) {
   dead = true; deadAt = performance.now();
   deathBy = killer ? { nick: nickOf(killer), weapon, id: killer } : null;
+  myMulti = 0;
+  deathZoom = 1;
+  showDeathCard(self ? null : killer, weapon, info);
   hp = 0; hud.setHp(0, maxHp);
   mouse.left = false;
   if (self) $('deathBy').innerHTML = `내 <em>${escapeHtml(weapon || '')}</em>에 맞았어요`;
@@ -697,12 +797,28 @@ function die(killer, weapon, fell = false, self = false) {
   $('death').classList.remove('hidden');
 }
 
+// 처치 화면: 나를 처치한 사람의 이름·무기·남은 체력·거리
+function showDeathCard(killer, weapon, info) {
+  const card = $('deathCard');
+  const r = killer && killer !== me() ? remotes.get(killer) : null;
+  if (!r || !info) { card.classList.add('hidden'); return; }
+  const ah = Math.max(0, Number(info.ah) || 0), am = Math.max(1, Number(info.am) || 100);
+  const dist = Math.hypot(r.pos.x - player.pos[0], r.pos.y - player.pos[1], r.pos.z - player.pos[2]);
+  $('dcSkin').style.background = '#' + SKINS[skinOf(killer) % SKINS.length].shirt.toString(16).padStart(6, '0');
+  $('dcNick').textContent = nickOf(killer);
+  $('dcWeapon').textContent = weapon || '';
+  $('dcHpBar').style.width = `${Math.round(Math.min(1, ah / am) * 100)}%`;
+  $('dcInfo').textContent = `남은 체력 ${ah}/${am} · ${Math.round(dist)}m${info.h ? ' · 머리' : ''}${info.f ? ' · 바다로 떨어뜨림' : ''}`;
+  card.classList.remove('hidden');
+}
+
 function spawnAt(idx, protectMs, d = {}) {
   const sp = allSpawns[Math.max(0, Math.min(allSpawns.length - 1, idx))];
   player.spawn(sp.x, sp.y + 0.001, sp.z, sp.yaw);
   fellAt = 0;
   player.pitch = 0;
   dead = false;
+  killerMark.visible = false; deathZoom = 1;
   if (d.lo) applyLoadout(d.lo, Number(d.mh) || 0); else buildGuns();
   hp = maxHp; hud.setHp(hp, maxHp);
   deathBy = null;
@@ -730,6 +846,8 @@ function onPhase(prev, ph) {
     const res = match.res || {};
     const win = res.mode === 'tdm' ? res.winTeam === (rowOf(me()) || [])[7] : res.win === me();
     audio.play(win ? 'win' : 'lose');
+    // 끝까지 한 경기만 전적에 (경기 중에 들어왔어도 포함)
+    if (prev === 'play') { rec.matches++; if (win) rec.wins++; saveRecords(rec); }
   } else if (ph === 'lobby') {
     show('result', false);
     myReady = false;
@@ -1101,6 +1219,7 @@ function checkSea() {
 }
 
 function playFrame(dt, now) {
+  recTick(dt);
   const inp = readInput();
   const active = !paused && (locked || BF.bot);
   // 죽었거나 카운트다운 중이면 움직이거나 쏠 수 없음 (시점은 돌릴 수 있음)
@@ -1204,9 +1323,19 @@ function playFrame(dt, now) {
       let d = want - player.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
       player.yaw += d * Math.min(1, dt * 2.5);
       camera.rotation.y = player.yaw;
+      // 처치 화면: 쓰러진 뒤 처치한 사람의 가슴 쪽을 올려다보며 당겨 봄 (멀수록 더 확대)
+      const look = smoothstep(0.35, 0.9, (performance.now() - deadAt) / 1000);
+      const hd = Math.hypot(kr.pos.x - px, kr.pos.z - pz);
+      const wantP = Math.atan2(kr.pos.y + 1.15 - camera.position.y, Math.max(0.5, hd));
+      player.pitch += (wantP - player.pitch) * Math.min(1, dt * 3) * look;
+      camera.rotation.x = player.pitch;
+      camera.rotation.z = k * 0.45 * (1 - 0.7 * look);
+      const zt = 1 + (Math.min(2.6, Math.max(1, hd / 7)) - 1) * look;
+      deathZoom += (zt - deathZoom) * Math.min(1, dt * 3);
     }
-  }
-  const zoom = (1 + ((gunDef.scope || gunDef.adsZoom) - 1) * adsT) / (1 + 0.06 * camFx.sprintFov) / (1 + camFx.punch);
+  } else deathZoom = 1;
+  updateKillerMark(now);
+  const zoom = (1 + ((gunDef.scope || gunDef.adsZoom) - 1) * adsT) / (1 + 0.06 * camFx.sprintFov) / (1 + camFx.punch) * deathZoom;
   const fv = vfov(settings.fov, camera.aspect, zoom);
   if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
@@ -1324,6 +1453,7 @@ function finishShot(agg, now) {
       hud.hitmarker('kill');
       audio.play('kill');
       hud.killfeed(nick, gunDef.name, t.name, g.head, true);
+      myMultiKill();
       if ([3, 5, 10].includes(stats.kills) || (stats.kills > 10 && stats.kills % 10 === 0)) hud.killStreak(`${nick} ${stats.kills}연속 처치!`);
     } else {
       hud.hitmarker(g.head ? 'head' : 'body');
@@ -1601,6 +1731,7 @@ const BF = {
   get protectUntil() { return protectUntil; }, get myId() { return me(); },
   chat: (m, team) => { openChat(!!team); chatInput.value = m; sendChat(); }, teamOf: (id) => teamOf(id),
   ready: () => $('btnReady').click(),
+  get rec() { return rec; }, get deathZoom() { return deathZoom; }, killerMark,
 };
 window.BF = BF;
 
