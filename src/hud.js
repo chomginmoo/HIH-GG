@@ -106,10 +106,10 @@ export class Hud {
 
   // 멀티 킬: 화면 가운데 위에 크게 (n = 짧은 사이 처치 수, 2부터)
   multiKill(n) {
-    const names = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
+    const names = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUADRA KILL', 5: 'PENTA KILL' };
     let el = document.getElementById('multiKill');
     if (!el) { el = document.createElement('div'); el.id = 'multiKill'; this.el.hud.appendChild(el); }
-    el.innerHTML = `<b>${names[n] || '멀티 킬'}</b>${n > 5 ? `<small>${n}명 연속!</small>` : ''}`;
+    el.innerHTML = `<b>${names[n] || `${n} KILLS`}</b>`;
     el.className = 'lv' + Math.min(5, n);
     void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._mk);

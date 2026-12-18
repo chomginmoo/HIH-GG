@@ -663,7 +663,6 @@ function applyGame(t, d) {
     if (d.self) {
       // 자폭 (바주카포에 내가 맞음)
       hud.killfeed(nickOf(d.v), `${d.w} 자폭`, '', false, victim, teamOf(d.v));
-      otherMulti.delete(d.v);
       if (victim) { recDeath(); die(d.v, d.w, false, true); }
       else { const r = remotes.get(d.v); if (r) r.markDead(null); }
       return;
@@ -671,19 +670,14 @@ function applyGame(t, d) {
     const mine = !!d.k && d.k === me();
     if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim, teamOf(d.v));
     else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
-    otherMulti.delete(d.v);
     if (mine) {
       hud.hitmarker('kill'); audio.play('kill');
-      if ([3, 5, 10].includes(d.s) || (d.s > 10 && d.s % 5 === 0)) hud.killStreak(`${nick} ${d.s}연속 처치!`);
       const n = myMultiKill();
       recKill(d, n);
     } else if (d.k) {
-      if ([3, 5, 10].includes(d.s)) hud.killStreak(`${nickOf(d.k)} ${d.s}연속 처치!`);
-      // 다른 사람의 멀티 킬은 처치 알림 줄에
-      const now = performance.now(), m = otherMulti.get(d.k);
-      const n = m && now - m.at <= MULTI_MS ? m.n + 1 : 1;
-      otherMulti.set(d.k, { n, at: now });
-      if (n >= 2) hud.killStreak(`${nickOf(d.k)} ${MULTI_NAME[n] || `${n}명 멀티 킬`}!`);
+      // 다른 사람의 연속 처치는 처치 알림 줄에 (2~5, 그 뒤로는 5명마다)
+      const n = Number(d.s) || 0;
+      if (n >= 2 && (n <= 5 || n % 5 === 0)) hud.killStreak(`${nickOf(d.k)} ${multiName(n)}!`);
     }
     if (victim) { recDeath(); die(d.k, d.w, !!d.f, false, d); }
     else {
@@ -697,15 +691,12 @@ function applyGame(t, d) {
   }
 }
 
-// ── 멀티 킬: 앞 처치에서 4초 안에 또 처치하면 이어짐 (2 = 더블 킬)
-const MULTI_MS = 4000;
-const MULTI_NAME = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
-let myMulti = 0, myMultiAt = -1e9;
-const otherMulti = new Map(); // 다른 사람 id → {n, at}
+// ── 멀티 킬: 시간 제한 없이 죽지 않고 이어서 처치한 수 (2 = DOUBLE KILL)
+const MULTI_NAME = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUADRA KILL', 5: 'PENTA KILL' };
+const multiName = (n) => MULTI_NAME[n] || `${n} KILLS`;
+let myMulti = 0;
 function myMultiKill() {
-  const now = performance.now();
-  myMulti = now - myMultiAt <= MULTI_MS ? myMulti + 1 : 1;
-  myMultiAt = now;
+  myMulti++;
   if (myMulti >= 2) { hud.multiKill(myMulti); audio.play('multi', myMulti); }
   return myMulti;
 }
@@ -743,7 +734,6 @@ function renderRecords() {
   const tiles = [
     ['처치', R.kills, true], ['죽음', R.deaths], ['K/D', kd, true], ['머리 처치', `${pct(R.heads, R.kills)}<em>%</em>`],
     ['경기', R.matches], ['승리', `${R.wins}<em>(${pct(R.wins, R.matches)}%)</em>`, true], ['최고 연속 처치', R.bestStreak],
-    ['최고 멀티 킬', R.bestMulti >= 2 ? (MULTI_NAME[R.bestMulti] || `${R.bestMulti}명`) : '-'],
     ['가장 먼 처치', `${R.farKill}<em>m</em>`], ['플레이 시간', time],
   ];
   $('recTiles').innerHTML = tiles.map(([n, v, hi]) => `<div class="${hi ? 'hi' : ''}"><small>${n}</small><b>${v}</b></div>`).join('');
@@ -1454,7 +1444,6 @@ function finishShot(agg, now) {
       audio.play('kill');
       hud.killfeed(nick, gunDef.name, t.name, g.head, true);
       myMultiKill();
-      if ([3, 5, 10].includes(stats.kills) || (stats.kills > 10 && stats.kills % 10 === 0)) hud.killStreak(`${nick} ${stats.kills}연속 처치!`);
     } else {
       hud.hitmarker(g.head ? 'head' : 'body');
       audio.play(g.head ? 'headshot' : 'hit');

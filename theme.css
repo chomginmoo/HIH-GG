@@ -473,9 +473,9 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
 /* ── 멀티 킬 알림 (더블 킬부터) */
 #multiKill { position: absolute; left: 50%; top: 30%; transform: translate(-50%, 0) scale(0.6); opacity: 0; pointer-events: none; text-align: center; transition: opacity 0.35s, transform 0.35s; }
 #multiKill.on { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity 0.08s, transform 0.18s cubic-bezier(.2, 1.8, .4, 1); }
-#multiKill b { display: block; font: 400 46px/1 var(--disp); color: #fff; letter-spacing: 1px; text-shadow: var(--o2d), 0 6px 18px rgba(0, 0, 0, 0.35); }
+#multiKill b { display: block; font: 400 30px/1 var(--disp); color: #fff; letter-spacing: 1px; text-shadow: var(--o2d), 0 6px 18px rgba(0, 0, 0, 0.35); }
 #multiKill small { display: block; margin-top: 4px; font: 400 18px var(--kr); color: #fff; text-shadow: var(--o2); }
 #multiKill.lv2 b { color: #fff; }
 #multiKill.lv3 b { color: var(--gold); }
-#multiKill.lv4 b { color: #ff9a3c; font-size: 52px; }
-#multiKill.lv5 b { color: var(--red); font-size: 58px; }
+#multiKill.lv4 b { color: #ff9a3c; font-size: 33px; }
+#multiKill.lv5 b { color: var(--red); font-size: 36px; }
