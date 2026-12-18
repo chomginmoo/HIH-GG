@@ -424,8 +424,7 @@ function makeNet() {
   return new Net({
     onPeer: (id, hello) => {
       addRemote(id, hello);
-      // 방장은 처음 정해진 한 명만 인정 (다른 사람이 방장인 척 못 하게)
-      if (hello.host && !isHost && !hostId) hostId = id;
+      onHostClaim(id, hello);
       if (isHost && host) { host.addPlayer(id, hello.nick, hello.lo); peerLo.set(id, JSON.stringify(hello.lo)); }
       hud.sysMessage(`${hello.nick}님이 들어왔어요`);
       if (state === 'play') audio.play('countdown');
@@ -437,7 +436,7 @@ function makeNet() {
       const r = remotes.get(id);
       if (r && (r.skin !== hello.skin || r.nick !== hello.nick)) { removeRemote(id); addRemote(id, hello, r); }
       else if (r) r.setGun(gunUrlOf(hello.gun));
-      if (hello.host && !isHost && !hostId) hostId = id;
+      onHostClaim(id, hello);
       if (isHost && host) {
         host.setNick(id, hello.nick);
         const l = JSON.stringify(hello.lo);
@@ -448,7 +447,14 @@ function makeNet() {
     onLeave: (id, hello) => {
       removeRemote(id);
       if (isHost && host) host.removePlayer(id);
-      if (id === hostId) { netFail('방장이 나가서 방이 끝났어요.', '방이 끝났어요'); return; }
+      if (id === hostId) {
+        // 방이 끝나지 않고, 남은 사람 중 가장 먼저 들어온 사람이 방장을 이어 맡음
+        setHost(null);
+        hostWait = performance.now() - (HOST_WAIT_MS - HOST_SWAP_MS);
+        hud.sysMessage(`방장 ${hello.nick}님이 나갔어요. 새 방장을 정하는 중…`);
+        renderLobby();
+        return;
+      }
       if (state === 'play') hud.sysMessage(`${hello.nick}님이 나갔어요`);
       renderLobby();
     },
@@ -505,7 +511,15 @@ async function createRoom() {
     return;
   }
   if (!net) return; // 그 사이 취소
-  hostId = net.selfId;
+  startHosting();
+  applyLoadout(wantLo);
+  history.replaceState(null, '', `?r=${code}`);
+  startGame('room');
+}
+
+// 내가 방장이 되어 경기 규칙(HostMatch)을 돌림
+function startHosting() {
+  isHost = true; hostId = net.selfId; hostWait = 0;
   host = new HostMatch({
     now: () => performance.now(),
     spawns: allSpawns,
@@ -515,9 +529,61 @@ async function createRoom() {
   });
   host.addPlayer(net.selfId, nick, wantLo);
   for (const p of net.list()) { host.addPlayer(p.id, p.nick, p.lo); peerLo.set(p.id, JSON.stringify(p.lo)); }
-  applyLoadout(wantLo);
-  history.replaceState(null, '', `?r=${code}`);
-  startGame('room');
+}
+
+// ── 방장 정하기
+// 방장이 나갔거나, 모두 코드로만 들어와 방장이 없으면 → 가장 먼저 들어온 사람(같으면 id 순)이 방장을 맡는다.
+// 모두 같은 규칙으로 고르므로 한 사람만 방장이 된다.
+const HOST_WAIT_MS = 4000;  // 처음 들어왔을 때: 방장 인사가 늦게 올 수도 있어 넉넉히 기다림
+const HOST_SWAP_MS = 800;   // 방장이 나갔을 때: 바로 이어 맡음
+let hostWait = 0;
+let hostElected = false;    // 방을 만든 게 아니라 이어 맡은 방장인지
+const hostRank = (a, b) => (a.joinedAt - b.joinedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+function setHost(id) {
+  if (hostId === id) return;
+  hostId = id;
+  myReady = false; // 새 방장은 내 준비 상태를 모름
+  renderLobby();
+}
+function onHostClaim(id, hello) {
+  if (hello.host) {
+    if (isHost) {
+      // 이어 맡은 방장끼리 겹치면 먼저 들어온 쪽만 남음
+      if (hostElected && hostRank({ id, joinedAt: hello.joinedAt }, { id: net.selfId, joinedAt: net.me.joinedAt }) < 0) stepDown(id);
+      return;
+    }
+    // 방장은 정해진 한 명만 인정 (다른 사람이 방장인 척 못 하게)
+    if (!hostId) { setHost(id); hostWait = 0; }
+  } else if (id === hostId && !isHost) {
+    // 방장이 방장을 내려놓음 → 다시 정함
+    setHost(null);
+    hostWait = performance.now() - (HOST_WAIT_MS - HOST_SWAP_MS);
+  }
+}
+function stepDown(newHost) {
+  isHost = false; host = null; hostElected = false; peerLo.clear();
+  net.sendHello({ host: false });
+  setHost(newHost);
+  renderLobby();
+}
+function electTick(now) {
+  if (mode !== 'room' || !net || !net.selfId || isHost || hostId || joinTimer) { if (hostId || isHost) hostWait = 0; return; }
+  // 이미 방장이라고 인사한 사람이 있으면 그 사람을 따름
+  const claimed = net.list().filter((p) => p.host).sort(hostRank)[0];
+  if (claimed) { setHost(claimed.id); hostWait = 0; renderLobby(); return; }
+  if (!hostWait) { hostWait = now; renderLobby(); return; }
+  if (now - hostWait < HOST_WAIT_MS) return;
+  const first = [{ id: net.selfId, joinedAt: net.me.joinedAt }, ...net.list()].sort(hostRank)[0];
+  if (first.id !== net.selfId) return; // 다른 사람이 맡을 차례
+  const wasMatch = !!match;
+  startHosting();
+  hostElected = true;
+  net.sendHello({ host: true });
+  // 하던 경기는 끝나고 대기실로: 모두 다시 살아남
+  if (wasMatch) for (const p of host.players.values()) host.spawn(p, false);
+  host.broadcast();
+  hud.sysMessage('내가 방장이 됐어요');
+  renderLobby();
 }
 
 async function joinRoom(code) {
@@ -564,7 +630,7 @@ function leaveRoom() {
   for (const id of [...remotes.keys()]) removeRemote(id);
   if (net) { net.leave(); net = null; }
   if (location.search.includes('r=')) history.replaceState(null, '', location.pathname);
-  isHost = false; hostId = null; host = null; match = null; peerLo.clear();
+  isHost = false; hostId = null; host = null; match = null; peerLo.clear(); hostWait = 0; hostElected = false;
   dead = false; protectUntil = 0; myReady = false;
   for (const id of ['lobby', 'result']) show(id, false);
   closeChat(); $('chatLog').innerHTML = '';
@@ -909,6 +975,11 @@ function renderLobby() {
     btn.classList.remove('on');
     btn.classList.toggle('go', !!can);
     $('lbStatus').textContent = n < 2 ? '친구가 들어오면 시작할 수 있어요. 방 코드를 알려 주세요.' : can ? '모두 준비됐어요. 경기를 시작하세요!' : '모두 [준비]를 누르면 시작할 수 있어요.';
+  } else if (!hostId) {
+    btn.disabled = true;
+    btn.textContent = '준비';
+    btn.classList.remove('on', 'go');
+    $('lbStatus').textContent = '방장이 없어서 새 방장을 정하는 중이에요… 잠시만 기다려 주세요.';
   } else {
     btn.disabled = false;
     btn.textContent = myReady ? '준비 완료 (취소)' : '준비';
@@ -1173,6 +1244,7 @@ function frame() {
 
   if (mode === 'practice') for (const t of targets) t.update(dt, camera.position);
   updateRemotes(dt);
+  electTick(performance.now());
   if (host) host.tick();
   fx.update(dt);
   if (state === 'play') rockets.update(dt, rocketTargets, onRocketBoom); else if (rockets.list.length) rockets.clear();
@@ -1717,7 +1789,7 @@ const BF = {
   create: () => createRoom(), join: (c) => joinRoom(c), leave: () => toMenu(),
   get net() { return net; }, remotes, get mode() { return mode; },
   get host() { return host; }, get match() { return match; }, get dead() { return dead; }, get hp() { return hp; },
-  get protectUntil() { return protectUntil; }, get myId() { return me(); },
+  get protectUntil() { return protectUntil; }, get myId() { return me(); }, get hostId() { return hostId; }, get isHost() { return isHost; },
   chat: (m, team) => { openChat(!!team); chatInput.value = m; sendChat(); }, teamOf: (id) => teamOf(id),
   ready: () => $('btnReady').click(),
   get rec() { return rec; }, get deathZoom() { return deathZoom; }, killerMark,
