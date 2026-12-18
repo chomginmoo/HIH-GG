@@ -1,5 +1,5 @@
 // 입장 애니메이션 (한그산 사이트의 입장 연출을 본떠 만들고 크리스마스 색으로 꾸밈)
-// HANIL HIGH SCHOOL → "Hanil High Gun Game" 한 글자씩 타이핑 → 머리글자만 남고 접힘 → HIH GG 로 모임
+// HANIL HIGH SCHOOL → "Hanil High Gun Game" 을 타자기처럼 한 글자씩 찍음 → 문장이 다 찍히면 머리글자만 남고 접힘 → HIH GG 로 모임
 // 탭(창)마다 한 번만. 누르거나 키를 치면 바로 넘어간다. 움직임 줄이기 설정이면 건너뜀.
 
 import { addLights, addProp } from './xmas.js';
@@ -31,7 +31,9 @@ export function playIntro(onDone) {
     const letters = [...wd.w].map((ch, ci) => {
       const keep = wd.keep.includes(ci);
       const shown = keep && ch === 'i' ? 'I' : ch; // 접힐 때 i 는 대문자 I 로
-      return `<span class="ch ${keep ? 'key' : 'fold'}" style="--k:${k++}" data-up="${shown}">${ch}</span>`;
+      // 타자기 글자처럼 살짝씩 비뚤고 들쭉날쭉하게
+      const r = ((k * 37) % 7 - 3) * 0.5, dy = ((k * 53) % 5 - 2) * 0.012;
+      return `<span class="ch ${keep ? 'key' : 'fold'}" style="--k:${k++};--r:${r}deg;--dy:${dy}em" data-up="${shown}">${ch}</span>`;
     }).join('');
     const gap = wi < WORDS.length - 1 ? `<span class="gap" style="--k:${k++};--join:${JOIN[wi]}em"> </span>` : '';
     return `<span class="word w${wi}">${letters}</span>${gap}`;
@@ -62,31 +64,39 @@ export function playIntro(onDone) {
   };
   el.addEventListener('pointerdown', finish);
   document.addEventListener('keydown', finish, true);
-  at(9000, finish); // 혹시 멈춰도 9초 뒤에는 넘어감
+  at(10000, finish); // 혹시 멈춰도 10초 뒤에는 넘어감
 
   const chars = [...el.querySelectorAll('.inLine .ch, .inLine .gap')];
-  // 글자마다 폭을 재 둠 (타이핑으로 펼치고, 접을 때도 max-width 로)
+  const caret = el.querySelector('.caret');
+  // 글자마다 폭을 재 둠 (문장 자리는 처음부터 잡아 두고, 접을 때 max-width 로 줄임)
   const measure = () => {
-    el.classList.add('measure');
     for (const c of chars) c.style.setProperty('--w', `${c.getBoundingClientRect().width + 1}px`);
-    el.classList.remove('measure');
   };
+  // 커서를 방금 찍은 글자 바로 뒤로
+  const caretTo = (c) => { caret.style.transform = `translateX(${c ? c.offsetLeft + c.offsetWidth : chars[0].offsetLeft}px)`; };
 
   const start = async () => {
-    try { await Promise.race([document.fonts && document.fonts.ready, new Promise((r) => setTimeout(r, 700))]); } catch { /* 무시 */ }
+    try { await Promise.race([document.fonts.load('700 40px "Courier Prime"').then(() => document.fonts.ready), new Promise((r) => setTimeout(r, 1200))]); } catch { /* 무시 */ }
     if (finished) return;
     measure();
+    caretTo(null);
     at(40, () => el.classList.add('s1'));               // HANIL HIGH SCHOOL
-    const T0 = 520, STEP = 58;                           // 한 글자씩 타이핑
-    chars.forEach((c, i) => at(T0 + i * STEP, () => c.classList.add('on')));
-    const typed = T0 + chars.length * STEP;              // 약 1.7초
-    at(typed + 380, () => el.classList.add('s2'));       // 머리글자 빛남
-    at(typed + 900, () => {                              // 나머지 글자가 접힘, i → I
+    // 타자기: 한 글자씩 제자리에 찍힘. 사람이 치듯 박자가 조금씩 다르고, 띄어쓰기 앞뒤로 살짝 멈춤
+    let t = 700;
+    at(t - 60, () => el.classList.add('typing'));
+    chars.forEach((c, i) => {
+      at(t, () => { c.classList.add('on'); caretTo(c); });
+      t += c.classList.contains('gap') ? 150 : 62 + ((i * 41) % 5) * 11;
+    });
+    const typed = t;                                     // 약 1.9초
+    at(typed, () => el.classList.remove('typing'));      // 다 찍히면 커서가 깜빡이며 잠깐 멈춤
+    at(typed + 650, () => el.classList.add('s2'));       // 머리글자에 색
+    at(typed + 1150, () => {                             // 나머지 글자가 접힘, i → I
       el.classList.add('s3');
       for (const c of el.querySelectorAll('.ch.key')) c.textContent = c.dataset.up;
     });
-    at(typed + 1750, () => el.classList.add('s4'));      // HIH GG 로 모이고 통 튀며 산타 모자가 떨어짐
-    at(typed + 3000, finish);
+    at(typed + 2000, () => el.classList.add('s4'));      // HIH GG 로 모이고 통 튀며 산타 모자가 떨어짐
+    at(typed + 3200, finish);
   };
   start();
 }
