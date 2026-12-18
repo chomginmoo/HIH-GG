@@ -31,9 +31,7 @@ export function playIntro(onDone) {
     const letters = [...wd.w].map((ch, ci) => {
       const keep = wd.keep.includes(ci);
       const shown = keep && ch === 'i' ? 'I' : ch; // 접힐 때 i 는 대문자 I 로
-      // 타자기 글자처럼 살짝씩 비뚤고 들쭉날쭉하게
-      const r = ((k * 37) % 7 - 3) * 0.5, dy = ((k * 53) % 5 - 2) * 0.012;
-      return `<span class="ch ${keep ? 'key' : 'fold'}" style="--k:${k++};--r:${r}deg;--dy:${dy}em" data-up="${shown}">${ch}</span>`;
+      return `<span class="ch ${keep ? 'key' : 'fold'}" style="--k:${k++}" data-up="${shown}">${ch}</span>`;
     }).join('');
     const gap = wi < WORDS.length - 1 ? `<span class="gap" style="--k:${k++};--join:${JOIN[wi]}em"> </span>` : '';
     return `<span class="word w${wi}">${letters}</span>${gap}`;
