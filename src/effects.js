@@ -14,7 +14,7 @@ export class Effects {
     // 탄흔 (최대 120개, 오래된 것부터 지움)
     this.maxDecals = 120;
     const dg = new THREE.PlaneGeometry(0.11, 0.11);
-    const dm = new THREE.MeshBasicMaterial({ map: bulletHoleTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const dm = new THREE.MeshBasicMaterial({ map: bulletHoleTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }); // 맵 면 순서(최대 -3·-6)보다 앞에
     this.decals = new THREE.InstancedMesh(dg, dm, this.maxDecals);
     this.decals.count = 0;
     this.decals.frustumCulled = false;

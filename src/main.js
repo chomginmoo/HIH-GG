@@ -38,7 +38,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe3f4, 100, 230); // 100m 보다 먼 곳은 안개로 흐리게 (계획서 8장)
-const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 700);
+// 가까운 면을 0.12m 로: 멀리 있는 면끼리 깊이가 덜 겹쳐 번쩍임이 줄어듦 (몸 반지름 0.35m 라 벽에 잘리지 않음)
+const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 700);
 camera.rotation.order = 'YXZ';
 
 const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x8c7c68, 1.55);

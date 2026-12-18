@@ -48,6 +48,138 @@ const MATS = {
   farC: { tex: 'plaster', tile: 3, color: 0xc0c8d0, sound: 'concrete' },
 };
 
+// 같은 평면에 겹칠 때 앞에 보일 순서 (클수록 앞). 바닥·큰 벽 < 벽 마감 < 바닥판 < 띠·지붕 < 물건
+const LAYER = {
+  plaster: 1, brick: 1, block: 1, clad: 1, panel: 1, hull: 1,
+  deck: 2, wood: 2, grate: 2,
+  tiles: 3, trim: 3, roof: 3,
+  steel: 4, paint: 4, container: 4, cdoor: 4, crate: 4, barrel: 4, tire: 4, hazard: 4, window: 4, glass: 4, lamp: 4, pad: 4,
+};
+
+// 두 상자가 맞닿은 안쪽 면 지우기: 반대쪽을 보는 면이 같은 평면에서 완전히 덮으면 보이지 않는 면.
+// (벽 조각 끝면 등. 남겨 두면 비스듬히 볼 때 벽 위로 줄처럼 비쳐 보임)
+const SEE_THROUGH = new Set(['glass', 'water', 'padMark', 'paintY', 'white', 'lamp']);
+function dropInner(groups) {
+  const all = [];
+  for (const [mat, G] of groups) {
+    if (SEE_THROUGH.has(mat)) continue;
+    G.cut = new Map(); // 면 번호 → 남은 조각들 (없으면 그대로)
+    G.q.forEach((q, i) => { if (q) all.push({ q, G, i }); });
+  }
+  const E = 1e-4;
+  const byPlane = new Map();
+  for (const f of all) {
+    const key = (f.q.k >> 1) + ':' + Math.round(f.q.c * 1000);
+    if (!byPlane.has(key)) byPlane.set(key, []);
+    byPlane.get(key).push(f);
+  }
+  for (const list of byPlane.values()) {
+    if (list.length < 2) continue;
+    for (const a of list) {
+      let rest = [[a.q.a0, a.q.a1, a.q.b0, a.q.b1]];
+      for (const b of list) {
+        if ((a.q.k & 1) === (b.q.k & 1)) continue; // 반대 방향끼리만 맞닿음
+        const B = b.q;
+        if (B.a1 <= a.q.a0 + E || B.a0 >= a.q.a1 - E || B.b1 <= a.q.b0 + E || B.b0 >= a.q.b1 - E) continue;
+        // 사각형 빼기: 겹치지 않는 부분만 남김 (최대 4조각)
+        const next = [];
+        for (const [x0, x1, y0, y1] of rest) {
+          if (B.a1 <= x0 + E || B.a0 >= x1 - E || B.b1 <= y0 + E || B.b0 >= y1 - E) { next.push([x0, x1, y0, y1]); continue; }
+          const cx0 = Math.max(x0, B.a0), cx1 = Math.min(x1, B.a1);
+          if (B.a0 > x0 + E) next.push([x0, B.a0, y0, y1]);
+          if (B.a1 < x1 - E) next.push([B.a1, x1, y0, y1]);
+          if (B.b0 > y0 + E) next.push([cx0, cx1, y0, B.b0]);
+          if (B.b1 < y1 - E) next.push([cx0, cx1, B.b1, y1]);
+        }
+        rest = next;
+        if (!rest.length) break;
+      }
+      if (rest.length !== 1 || rest[0][0] !== a.q.a0 || rest[0][1] !== a.q.a1 || rest[0][2] !== a.q.b0 || rest[0][3] !== a.q.b1) a.G.cut.set(a.i, rest);
+    }
+  }
+  for (const G of groups.values()) if (G.cut) { applyCuts(G); delete G.cut; }
+}
+// 잘린 면을 남은 조각으로 바꿔 넣음 (uv·색은 원래 네 모서리에서 이어서 계산)
+function applyCuts(G) {
+  if (!G.cut.size) return;
+  const P = [], N = [], UV = [], Cc = [], Qn = [];
+  const n = G.q.length;
+  const corner = [0, 1, 2, 5]; // 면 하나 = 꼭짓점 6개 (0,1,2,0,2,3)
+  for (let i = 0; i < n; i++) {
+    const pieces = G.cut.get(i);
+    const base = i * 6;
+    if (!pieces) {
+      for (let k = 0; k < 6; k++) {
+        P.push(G.p[(base + k) * 3], G.p[(base + k) * 3 + 1], G.p[(base + k) * 3 + 2]);
+        N.push(G.n[(base + k) * 3], G.n[(base + k) * 3 + 1], G.n[(base + k) * 3 + 2]);
+        UV.push(G.uv[(base + k) * 2], G.uv[(base + k) * 2 + 1]);
+        Cc.push(G.c[(base + k) * 3], G.c[(base + k) * 3 + 1], G.c[(base + k) * 3 + 2]);
+      }
+      Qn.push(G.q[i]);
+      continue;
+    }
+    const q = G.q[i], ax = q.k >> 1, [o0, o1] = [0, 1, 2].filter((x) => x !== ax);
+    const cs = corner.map((k) => {
+      const v = base + k;
+      return { p: [G.p[v * 3], G.p[v * 3 + 1], G.p[v * 3 + 2]], uv: [G.uv[v * 2], G.uv[v * 2 + 1]], c: [G.c[v * 3], G.c[v * 3 + 1], G.c[v * 3 + 2]], n: [G.n[v * 3], G.n[v * 3 + 1], G.n[v * 3 + 2]] };
+    });
+    // (a,b) 위치의 값: 네 모서리 사이를 이어서
+    const at = (a, b, f) => {
+      const t = (a - q.a0) / (q.a1 - q.a0 || 1), u = (b - q.b0) / (q.b1 - q.b0 || 1);
+      const pick = (ea, eb) => cs.find((c) => Math.abs(c.p[o0] - ea) < 1e-6 && Math.abs(c.p[o1] - eb) < 1e-6)[f];
+      const c00 = pick(q.a0, q.b0), c10 = pick(q.a1, q.b0), c11 = pick(q.a1, q.b1), c01 = pick(q.a0, q.b1);
+      return c00.map((_, j) => c00[j] * (1 - t) * (1 - u) + c10[j] * t * (1 - u) + c11[j] * t * u + c01[j] * (1 - t) * u);
+    };
+    for (const [x0, x1, y0, y1] of pieces) {
+      // 원래 모서리 순서(감김 방향)를 그대로 두고 좌표만 조각 크기로
+      const vs = cs.map((c) => {
+        const a = Math.abs(c.p[o0] - q.a0) < 1e-6 ? x0 : x1, b = Math.abs(c.p[o1] - q.b0) < 1e-6 ? y0 : y1;
+        const p = c.p.slice(); p[o0] = a; p[o1] = b;
+        return { p, uv: at(a, b, 'uv'), c: at(a, b, 'c'), n: c.n };
+      });
+      for (const k of [0, 1, 2, 0, 2, 3]) { const v = vs[k]; P.push(...v.p); N.push(...v.n); UV.push(...v.uv); Cc.push(...v.c); }
+      Qn.push({ k: q.k, c: q.c, a0: x0, a1: x1, b0: y0, b1: y1 });
+    }
+  }
+  G.p = P; G.n = N; G.uv = UV; G.c = Cc; G.q = Qn;
+}
+function removeQuads(G, drop) {
+  const n = G.q.length;
+  if (!drop.some((d) => d)) return;
+  const keep = (arr, w) => { const out = []; for (let i = 0; i < n; i++) if (!drop[i]) for (let k = i * 6 * w; k < (i + 1) * 6 * w; k++) out.push(arr[k]); return out; };
+  G.p = keep(G.p, 3); G.n = keep(G.n, 3); G.uv = keep(G.uv, 2); G.c = keep(G.c, 3);
+  G.q = G.q.filter((_, i) => !drop[i]);
+}
+
+// 같은 재질 안에서 다른 면에 완전히 덮인(같은 평면·같은 방향) 면을 지움
+function dropCovered(G) {
+  const n = G.q.length;
+  const idx = [];
+  for (let i = 0; i < n; i++) if (G.q[i]) idx.push(i);
+  idx.sort((i, j) => G.q[i].k - G.q[j].k || G.q[i].c - G.q[j].c);
+  const drop = new Uint8Array(n);
+  const E = 1e-4;
+  for (let s0 = 0; s0 < idx.length;) {
+    let s1 = s0 + 1;
+    const a = G.q[idx[s0]];
+    while (s1 < idx.length && G.q[idx[s1]].k === a.k && G.q[idx[s1]].c - a.c < E) s1++;
+    if (s1 - s0 > 1) {
+      for (let x = s0; x < s1; x++) {
+        const A = G.q[idx[x]];
+        for (let y = s0; y < s1; y++) {
+          if (x === y || drop[idx[y]]) continue;
+          const Bq = G.q[idx[y]];
+          // 똑같은 크기면 뒤의 것만 지움
+          const same = Math.abs(A.a0 - Bq.a0) < E && Math.abs(A.a1 - Bq.a1) < E && Math.abs(A.b0 - Bq.b0) < E && Math.abs(A.b1 - Bq.b1) < E;
+          if (same ? idx[y] < idx[x] : Bq.a0 <= A.a0 + E && Bq.a1 >= A.a1 - E && Bq.b0 <= A.b0 + E && Bq.b1 >= A.b1 - E) { drop[idx[x]] = 1; break; }
+        }
+      }
+    }
+    s0 = s1;
+  }
+  removeQuads(G, drop);
+}
+
 const tint = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const dim = (t, k) => [t[0] * k, t[1] * k, t[2] * k];
 const C = {
@@ -84,12 +216,18 @@ class Builder {
     this.pads = [];
   }
   g(mat) {
-    if (!this.groups.has(mat)) this.groups.set(mat, { p: [], n: [], uv: [], c: [] });
+    if (!this.groups.has(mat)) this.groups.set(mat, { p: [], n: [], uv: [], c: [], q: [] });
     return this.groups.get(mat);
   }
   // 사각형 면 하나. v: 네 꼭짓점(반시계), nrm: 법선, uvs: 네 uv, t: 색(tint)
   quad(mat, v, nrm, uvs, shadeFn, t) {
     const G = this.g(mat);
+    // 겹치는 면을 찾으려고 면마다 평면·범위를 적어 둠 (축에 맞는 면만)
+    const ax = nrm.findIndex((x) => Math.abs(x) > 0.999);
+    if (ax >= 0) {
+      const [o0, o1] = [0, 1, 2].filter((i) => i !== ax);
+      G.q.push({ k: ax * 2 + (nrm[ax] > 0 ? 1 : 0), c: v[0][ax], a0: Math.min(v[0][o0], v[2][o0]), a1: Math.max(v[0][o0], v[2][o0]), b0: Math.min(v[0][o1], v[2][o1]), b1: Math.max(v[0][o1], v[2][o1]) });
+    } else G.q.push(null);
     for (const i of [0, 1, 2, 0, 2, 3]) {
       const p = v[i];
       G.p.push(p[0], p[1], p[2]);
@@ -1123,6 +1261,10 @@ export function buildMap(scene, renderer) {
   B.box(-8, SEA_Y + 5, 119, 6, SEA_Y + 14, 129, 'paint', { collide: false, tint: C.house });
   for (let x = -54; x < -12; x += 6.2) B.box(x, SEA_Y + 5, 119.5, x + 6, SEA_Y + 5 + CH * (1 + (Math.round(x) & 1)), 128.5, 'container', { collide: false, tint: tint(BOX_COLORS[Math.abs(Math.round(x)) % BOX_COLORS.length]) });
 
+  // ── 같은 재질에서 다른 면에 완전히 덮인 면은 뺌 (같은 자리에 두 장이 겹쳐 번쩍이는 것 방지)
+  dropInner(B.groups);
+  for (const G of B.groups.values()) dropCovered(G);
+
   // ── 메시 만들기 (재질마다 하나로 합쳐 한 번에 그림)
   const meshes = [];
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -1137,7 +1279,10 @@ export function buildMap(scene, renderer) {
     geo.computeBoundingSphere();
     const params = { map: m.tex ? getTexture(m.tex, Math.min(4, maxAniso)) : null, color: m.color ?? 0xffffff, vertexColors: true };
     const material = m.basic ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
-    if (m.overlay) { material.polygonOffset = true; material.polygonOffsetFactor = -2; material.polygonOffsetUnits = -2; }
+    // 다른 재질끼리 같은 평면에 겹치면(벽 윗면과 지붕, 벽과 띠 등) 늘 같은 쪽이 앞에 보이게 순서를 줌.
+    // 순서가 없으면 화면마다 이긴 쪽이 바뀌어 번쩍번쩍 깜빡임
+    const tier = m.overlay ? 6 : LAYER[mat] || 0;
+    if (tier) { material.polygonOffset = true; material.polygonOffsetFactor = -0.5 * tier; material.polygonOffsetUnits = -tier; }
     const mesh = new THREE.Mesh(geo, material);
     mesh.matrixAutoUpdate = false;
     mesh.castShadow = !m.overlay && !m.flat && !m.noShadow && !m.basic;
