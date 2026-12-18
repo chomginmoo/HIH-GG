@@ -103,16 +103,44 @@ export class Net {
     const [sendPos, getPos] = this.action(room, 'pos');
     const [sendBye, getBye] = this.action(room, 'bye');
     const [sendGame, getGame] = this.action(room, 'g');
+    const [sendRl, getRl] = this.action(room, 'rl');      // 중계: 직접 못 이어진 두 사람 사이 메시지를 대신 전달
+    const [sendRoster, getRoster] = this.action(room, 'ros'); // 내가 직접 이어진 사람 목록
     this._sendHello = sendHello; this._sendShot = sendShot; this._sendPos = sendPos; this._sendBye = sendBye; this._sendGame = sendGame;
+    this._sendRl = sendRl; this._sendRoster = sendRoster;
 
     room.onPeerJoin(({ peerId }) => {
       if (this.left) return;
       const p = this.peer(peerId);
+      // 중계로만 이어져 있던 사람과 직접 이어지면 직접 연결로 바꿈
+      p.direct = true; p.via = null;
       this.openChannel(peerId, p);
       sendHello(this.me, peerId);
+      sendRoster(this.directIds(), peerId);
     });
-    room.onPeerLeave(({ peerId }) => this.drop(peerId));
-    getHello((data, peerId) => {
+    room.onPeerLeave(({ peerId }) => this.dropDirect(peerId));
+    getHello((data, peerId) => { const p = this.peer(peerId); if (!p.direct) { p.direct = true; p.via = null; } this.onHello(data, peerId); });
+    getRoster((ids, peerId) => this.onRoster(ids, peerId));
+    getRl((m, peerId) => this.onRelay(m, peerId));
+    getPos((data, peerId) => { this.stats.viaAction++; this.recvPos(peerId, data); });
+    getShot((data, peerId) => this.onShotData(data, peerId));
+    getBye((_, peerId) => this.drop(peerId)); // 스스로 나감
+    // 경기 메시지: {t: 종류, d: 내용}
+    getGame((m, peerId) => this.onGameData(m, peerId));
+    room.onError?.((err) => {
+      if (err && err.code === 'room-full') this.h.onError?.('full', err);
+      else if (err && err.code === 'relay-failed') this.h.onError?.('relay', err);
+      else console.warn('[net]', err && err.code, err && err.message);
+    });
+
+    this.pingTimer = setInterval(() => { this.pingAll(); this.meshTick(); }, 2000);
+    this.unload = () => this.leave();
+    window.addEventListener('pagehide', this.unload);
+    // 내 peerId (경기 메시지에서 "나"를 가리킬 때 씀)
+    try { this.selfId = (await Promise.race([room.getSelf(), new Promise((_, no) => setTimeout(no, 8000))])).peerId; } catch { /* 아래 */ }
+    if (!this.selfId) this.selfId = 'me-' + Math.random().toString(36).slice(2);
+  }
+
+  onHello(data, peerId, relayed = false) {
       if (this.left || !data || typeof data !== 'object') return;
       const p = this.peer(peerId);
       const first = !p.hello;
@@ -126,28 +154,115 @@ export class Net {
       };
       if (first) this.h.onPeer?.(peerId, p.hello);
       else this.h.onPeerUpdate?.(peerId, p.hello);
-    });
-    getPos((data, peerId) => { this.stats.viaAction++; this.recvPos(peerId, data); });
-    getShot((data, peerId) => { if (data && typeof data === 'object' && this.peers.get(peerId)?.hello) this.h.onShot?.(peerId, data); });
-    getBye((_, peerId) => this.drop(peerId));
-    // 경기 메시지: {t: 종류, d: 내용}
-    getGame((m, peerId) => {
-      if (this.left || !m || typeof m !== 'object' || typeof m.t !== 'string') return;
-      if (!this.peers.get(peerId)?.hello) return;
-      this.h.onGame?.(m.t, m.d, peerId);
-    });
-    room.onError?.((err) => {
-      if (err && err.code === 'room-full') this.h.onError?.('full', err);
-      else if (err && err.code === 'relay-failed') this.h.onError?.('relay', err);
-      else console.warn('[net]', err && err.code, err && err.message);
-    });
+      // 중계로 처음 인사를 받았으면 나도 중계로 인사를 돌려줌
+      if (first && relayed) this.sendTo('hello', this.me, peerId);
+  }
+  onShotData(data, peerId) { if (data && typeof data === 'object' && this.peers.get(peerId)?.hello) this.h.onShot?.(peerId, data); }
+  onGameData(m, peerId) {
+    if (this.left || !m || typeof m !== 'object' || typeof m.t !== 'string') return;
+    if (!this.peers.get(peerId)?.hello) return;
+    this.h.onGame?.(m.t, m.d, peerId);
+  }
 
-    this.pingTimer = setInterval(() => this.pingAll(), 2000);
-    this.unload = () => this.leave();
-    window.addEventListener('pagehide', this.unload);
-    // 내 peerId (경기 메시지에서 "나"를 가리킬 때 씀)
-    try { this.selfId = (await Promise.race([room.getSelf(), new Promise((_, no) => setTimeout(no, 8000))])).peerId; } catch { /* 아래 */ }
-    if (!this.selfId) this.selfId = 'me-' + Math.random().toString(36).slice(2);
+  // ── 중계 (한 사람을 거쳐 이어지기)
+  // 두 사람이 서로 직접 이어지지 못해도(학교·회사 망, 휴대폰 핫스팟 등), 둘 다와 이어진 다른 사람이 메시지를 대신 전해 준다.
+  // 모두 2초마다 "나와 직접 이어진 사람" 목록을 돌리고, 목록에는 있는데 나와 직접 이어지지 않은 사람은 그 목록을 보낸 사람을 거쳐 이음.
+  directIds() { const out = []; for (const [id, p] of this.peers) if (p.direct && p.hello) out.push(id); return out; }
+  onRoster(ids, from) {
+    const r = this.peers.get(from);
+    if (!r || !r.direct || !Array.isArray(ids)) return;
+    r.roster = new Set(ids.slice(0, 16).map(String));
+    r.rosterAt = now();
+  }
+  meshTick() {
+    if (!this.room || this.left) return;
+    this._sendRoster(this.directIds());
+    const t = now();
+    // 중계할 수 있는 사람(직접 이어졌고 목록을 보내 준 사람)마다
+    const relays = [...this.peers].filter(([, p]) => p.direct && p.hello && p.roster && t - p.rosterAt < 7000);
+    const seen = new Set();
+    for (const [rid, r] of relays) {
+      for (const id of r.roster) {
+        if (id === this.selfId || seen.has(id)) continue;
+        seen.add(id);
+        const p = this.peers.get(id);
+        if (p && p.direct) continue;
+        // 직접 연결이 곧 될 수도 있으니 목록에 3초 넘게 보일 때만 중계로 이음
+        if (!this.pending) this.pending = new Map();
+        if (!this.pending.has(id)) { this.pending.set(id, t); continue; }
+        if (t - this.pending.get(id) < 3000) continue;
+        const q = this.peer(id);
+        if (q.via !== rid && !(q.via && this.peers.get(q.via)?.roster?.has(id))) q.via = rid;
+        if (!q.hello && (!q.helloAt || t - q.helloAt > 4000)) { q.helloAt = t; this.sendTo('hello', this.me, id); }
+      }
+    }
+    for (const id of [...(this.pending || new Map()).keys()]) if (!seen.has(id) || this.peers.get(id)?.direct) this.pending.delete(id);
+    // 중계로 이어진 사람이 더는 어느 목록에도 없으면 나간 것
+    for (const [id, p] of [...this.peers]) {
+      if (p.direct || !p.via) continue;
+      if (!seen.has(id)) this.drop(id);
+      else if (!this.peers.get(p.via)?.direct || !this.peers.get(p.via).roster?.has(id)) {
+        const alt = relays.find(([, r]) => r.roster.has(id));
+        if (alt) p.via = alt[0]; else this.drop(id);
+      }
+    }
+  }
+  // 한 사람에게 보내기: 직접 이어졌으면 바로, 아니면 중계로
+  sendTo(k, d, id) {
+    const p = this.peers.get(id);
+    if (!this.room || !p) return;
+    if (p.direct) {
+      if (k === 'hello') this._sendHello(d, id);
+      else if (k === 'shot') this._sendShot(d, id);
+      else if (k === 'g') this._sendGame(d, id);
+      else if (k === 'bye') this._sendBye(d, id);
+      else if (k === 'pos') this._sendPos(d, id);
+    } else if (p.via) this._sendRl({ to: id, k, d }, p.via);
+  }
+  // 중계로만 이어진 사람들에게도 보내기 (직접 이어진 사람에게는 이미 보냈을 때)
+  toRelayed(k, d) { for (const [id, p] of this.peers) if (!p.direct && p.via) this._sendRl({ to: id, k, d }, p.via); }
+  onRelay(m, from) {
+    if (this.left || !m || typeof m !== 'object' || typeof m.k !== 'string') return;
+    const src = this.peers.get(from);
+    if (!src || !src.direct || !src.hello) return;
+    if (m.to) {
+      // 남의 메시지를 전해 줌 (나와 직접 이어진 사람에게만, 한 번만 거침)
+      const to = this.peers.get(String(m.to));
+      if (to && to.direct && m.to !== from) this._sendRl({ from, k: m.k, d: m.d }, String(m.to));
+      return;
+    }
+    const id = String(m.from || '');
+    if (!id || id === this.selfId) return;
+    const p = this.peers.get(id);
+    if (p && p.direct) return; // 직접 이어진 사람은 직접 받은 것만
+    if (m.k === 'hello') {
+      // 중계해 준 사람이 실제로 그 사람과 이어져 있을 때만
+      if (!src.roster || !src.roster.has(id)) return;
+      const q = this.peer(id);
+      if (!q.via) q.via = from;
+      this.onHello(m.d, id, true);
+      return;
+    }
+    if (!p || !p.hello || p.via !== from && !src.roster?.has(id)) return;
+    if (m.k === 'pos') { if (Array.isArray(m.d) && m.d.length === POS_BYTES) this.recvPos(id, new Uint8Array(m.d).buffer); }
+    else if (m.k === 'shot') this.onShotData(m.d, id);
+    else if (m.k === 'g') this.onGameData(m.d, id);
+    else if (m.k === 'bye') this.drop(id);
+  }
+  // 직접 연결이 끊김: 중계로 이어질 수 있으면 남겨 두고, 아니면 나간 것으로
+  dropDirect(id) {
+    const p = this.peers.get(id);
+    if (!p) return;
+    try { p.chan && p.chan.close(); } catch { /* 무시 */ }
+    p.chan = null; p.direct = false; p.roster = null;
+    // 그 사람을 거쳐 이어진 사람은 다른 길을 찾거나 나간 것으로
+    for (const [oid, o] of [...this.peers]) if (o.via === id) {
+      const alt = [...this.peers].find(([rid, r]) => rid !== id && r.direct && r.roster?.has(oid));
+      if (alt) o.via = alt[0]; else this.drop(oid);
+    }
+    const alt = [...this.peers].find(([, r]) => r.direct && r.roster?.has(id));
+    if (alt && p.hello) { p.via = alt[0]; return; }
+    this.drop(id);
   }
 
   action(room, name) {
@@ -194,7 +309,7 @@ export class Net {
     const buf = encodePos(this.seq++, Math.round(now()), state);
     let fallback = false;
     for (const p of this.peers.values()) {
-      if (!p.hello) continue;
+      if (!p.hello || !p.direct) continue;
       if (p.chan && p.chan.readyState === 'open' && p.chan.bufferedAmount < 4096) {
         try { p.chan.send(buf); continue; } catch { /* 아래로 */ }
       }
@@ -202,22 +317,31 @@ export class Net {
     }
     if (fallback) {
       for (const [id, p] of this.peers) {
-        if (p.hello && !(p.chan && p.chan.readyState === 'open')) this._sendPos(buf, id);
+        if (p.hello && p.direct && !(p.chan && p.chan.readyState === 'open')) this._sendPos(buf, id);
       }
     }
+    // 중계로만 이어진 사람: 위치를 숫자 배열로 바꿔 전달 부탁
+    let arr = null;
+    for (const [id, p] of this.peers) if (p.hello && !p.direct && p.via) { arr = arr || Array.from(new Uint8Array(buf)); this._sendRl({ to: id, k: 'pos', d: arr }, p.via); }
     this.stats.posSent++;
   }
 
   // to 가 없으면 모두에게
-  sendGame(t, d, to) { if (this.room) this._sendGame({ t, d }, to); }
+  sendGame(t, d, to) {
+    if (!this.room) return;
+    if (to) { this.sendTo('g', { t, d }, to); return; }
+    this._sendGame({ t, d }); this.toRelayed('g', { t, d });
+  }
 
-  sendShot(d) { if (this.room && this.peers.size) this._sendShot(d); }
-  sendHello(patch) { Object.assign(this.me, patch); if (this.room) this._sendHello(this.me); }
+  sendShot(d) { if (this.room && this.peers.size) { this._sendShot(d); this.toRelayed('shot', d); } }
+  sendHello(patch) { Object.assign(this.me, patch); if (this.room) { this._sendHello(this.me); this.toRelayed('hello', this.me); } }
 
   async pingAll() {
     if (!this.room) return;
     for (const [id, p] of this.peers) {
       if (!p.hello) continue;
+      // 중계로 이어진 사람은 중계해 주는 사람까지 핑의 두 배쯤
+      if (!p.direct) { const v = this.peers.get(p.via); p.ping = v && v.ping ? v.ping * 2 : 0; continue; }
       this.room.ping(id).then((ms) => {
         if (typeof ms === 'number' && isFinite(ms)) p.ping = p.ping ? Math.round(p.ping * 0.5 + ms * 0.5) : Math.round(ms);
       }).catch(() => {});
@@ -228,6 +352,11 @@ export class Net {
     const p = this.peers.get(id);
     if (!p) return;
     this.peers.delete(id);
+    // 이 사람을 거쳐 이어진 사람은 다른 길로, 없으면 나간 것으로
+    for (const [oid, o] of [...this.peers]) if (o.via === id) {
+      const alt = [...this.peers].find(([, r]) => r.direct && r.roster?.has(oid));
+      if (alt) o.via = alt[0]; else this.drop(oid);
+    }
     try { p.chan && p.chan.close(); } catch { /* 무시 */ }
     if (p.hello) this.h.onLeave?.(id, p.hello);
   }
@@ -246,7 +375,7 @@ export class Net {
     const room = this.room;
     this.room = null;
     if (!room) return;
-    try { this._sendBye(1); } catch { /* 무시 */ }
+    try { this._sendBye(1); this.toRelayed('bye', 1); } catch { /* 무시 */ }
     for (const p of this.peers.values()) { try { p.chan && p.chan.close(); } catch { /* 무시 */ } }
     this.peers.clear();
     try { await room.leave(); } catch { /* 무시 */ }
