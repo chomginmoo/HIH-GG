@@ -4,7 +4,7 @@ const KEY = 'hihgg.records.v1';
 const fresh = () => ({
   kills: 0, deaths: 0, heads: 0,       // 처치·죽음·머리로 처치
   matches: 0, wins: 0,                 // 끝까지 한 경기·이긴 경기
-  bestStreak: 0, bestMulti: 0,         // 한 목숨 최다 연속 처치·짧은 사이 최다 처치(더블=2)
+  bestStreak: 0, bestMulti: 0,         // 한 목숨 최다 연속 처치·최다 멀티 킬(지금은 화면에 안 보여 줌)
   farKill: 0,                          // 가장 먼 처치 (m)
   playSec: 0,                          // 경기 중 플레이 시간 (초)
   weapons: {},                         // 무기 키 → 처치 수

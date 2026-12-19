@@ -5,6 +5,9 @@ const TRYSTERO_URL = 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 const APP_ID = 'hih-gg.blockfps.v1';
 export const MAX_PLAYERS = 8;
 export const SEND_HZ = 30;
+// 사람 아이디 모양 (Trystero 아이디는 영문·숫자 20자). 중계로 받은 아이디는 이 모양만 받음
+export const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const okId = (v) => typeof v === 'string' && ID_RE.test(v);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0 O 1 I 제외
 const POS_CHANNEL_ID = 101;
 // 신호(서로 찾기)에 쓰는 공개 Nostr 릴레이. 모두 같은 목록을 써야 서로 만난다.
@@ -171,7 +174,7 @@ export class Net {
   onRoster(ids, from) {
     const r = this.peers.get(from);
     if (!r || !r.direct || !Array.isArray(ids)) return;
-    r.roster = new Set(ids.slice(0, 16).map(String));
+    r.roster = new Set(ids.filter(okId).slice(0, MAX_PLAYERS));
     r.rosterAt = now();
   }
   meshTick() {
@@ -191,6 +194,8 @@ export class Net {
         if (!this.pending) this.pending = new Map();
         if (!this.pending.has(id)) { this.pending.set(id, t); continue; }
         if (t - this.pending.get(id) < 3000) continue;
+        // 방 정원(나 포함 8명)이 차 있으면 중계로 더 받지 않음
+        if (!p && this.list().length >= MAX_PLAYERS - 1) continue;
         const q = this.peer(id);
         if (q.via !== rid && !(q.via && this.peers.get(q.via)?.roster?.has(id))) q.via = rid;
         if (!q.hello && (!q.helloAt || t - q.helloAt > 4000)) { q.helloAt = t; this.sendTo('hello', this.me, id); }
@@ -227,12 +232,13 @@ export class Net {
     if (!src || !src.direct || !src.hello) return;
     if (m.to) {
       // 남의 메시지를 전해 줌 (나와 직접 이어진 사람에게만, 한 번만 거침)
-      const to = this.peers.get(String(m.to));
-      if (to && to.direct && m.to !== from) this._sendRl({ from, k: m.k, d: m.d }, String(m.to));
+      if (!okId(m.to)) return;
+      const to = this.peers.get(m.to);
+      if (to && to.direct && m.to !== from) this._sendRl({ from, k: m.k, d: m.d }, m.to);
       return;
     }
-    const id = String(m.from || '');
-    if (!id || id === this.selfId) return;
+    const id = m.from;
+    if (!okId(id) || id === this.selfId) return;
     const p = this.peers.get(id);
     if (p && p.direct) return; // 직접 이어진 사람은 직접 받은 것만
     if (m.k === 'hello') {

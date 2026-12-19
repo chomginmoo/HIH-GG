@@ -17,6 +17,8 @@ export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1�
 export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
 export const FALL_CREDIT_MS = 3000; // 맞고 3초 안에 바다에 떨어지면 때린 사람의 킬
 
+const MAX_IN_ROOM = 8;
+
 export class HostMatch {
   constructor(io) {
     this.io = io;
@@ -36,6 +38,7 @@ export class HostMatch {
   addPlayer(id, nick, loadout) {
     let p = this.players.get(id);
     if (p) { p.nick = nick; return p; }
+    if (this.players.size >= MAX_IN_ROOM) return null; // 8명까지 (중계로 들어온 사람도 포함)
     const lo = cleanLoadout(loadout);
     const maxHp = CLASSES[lo.c].hp;
     p = { id, nick, lo, team: this.smallerTeam(), nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
@@ -169,7 +172,7 @@ export class HostMatch {
     const idx = this.pickSpawn(p.id, used);
     if (used) used.push({ i: idx, team: p.team });
     if (p.nextLo) this.applyLoadout(p, p.nextLo);
-    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null;
+    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null; p.spawnedAt = this.now();
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
     this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0, mh: p.maxHp, lo: p.lo });
   }
@@ -274,8 +277,11 @@ export class HostMatch {
   onFell(id) {
     const V = this.players.get(id);
     if (!V) return false;
-    if (this.phase === 'lobby') { this.spawn(V, false); return true; }
-    if (this.phase !== 'play' || !V.alive) return false;
+    // 방금 부활했으면 부활 전에 보낸 "빠졌다"가 늦게 온 것 → 무시
+    if (this.now() - (V.spawnedAt ?? -1e9) < 1500) return false;
+    // 대기실·카운트다운·결과 화면에서는 죽음으로 치지 않고 바로 다시 세움
+    if (this.phase !== 'play') { this.spawn(V, false); return true; }
+    if (!V.alive) return false;
     const A = V.lastHitBy && this.players.get(V.lastHitBy);
     if (A && A !== V && this.now() - V.lastHitAt <= FALL_CREDIT_MS) {
       this.kill(A, V, { name: V.lastHitW || '' }, false, true);

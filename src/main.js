@@ -14,7 +14,7 @@ import { ViewModel } from './viewmodel.js';
 import { Gun, traceShot, traceMelee, spreadDir } from './combat.js';
 import { Hud } from './hud.js';
 import * as audio from './audio.js';
-import { Net, makeCode, cleanCode, validCode, preloadNet, MAX_PLAYERS } from './net.js';
+import { Net, makeCode, cleanCode, validCode, preloadNet, MAX_PLAYERS, ID_RE } from './net.js';
 import { RemotePlayer, SKINS } from './avatar.js';
 import { HostMatch, RESPAWN_MS } from './host.js';
 import { Rockets, distToBox, splashDamage } from './rockets.js';
@@ -84,7 +84,7 @@ let isHost = false, hostId = null, host = null;
 let match = null, matchAt = 0;         // 호스트가 마지막으로 보낸 경기 상태와 받은 시각
 let dead = false, deadAt = 0, deathBy = null;
 let protectUntil = 0;
-let fellAt = 0;          // 바다에 빠진 시각 (0 = 아님)
+let fellAt = 0, fellSentAt = 0;          // 바다에 빠진 시각 (0 = 아님)
 let shotSeq = 0;
 let shotClock = 0; // 발사 시각(ms). 한 프레임에 여러 발이 나가도 연사 간격만큼 벌려 둠
 let myReady = false;
@@ -199,8 +199,8 @@ chatInput.addEventListener('blur', () => { if (chatOpen) closeChat(); });
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 
 const nickInput = $('nick');
-nickInput.value = (localStorage.getItem(NKEY) || '').slice(0, 10);
-nickInput.addEventListener('input', () => { localStorage.setItem(NKEY, nickInput.value.trim().slice(0, 10)); });
+try { nickInput.value = (localStorage.getItem(NKEY) || '').slice(0, 10); } catch { /* 저장소가 막힌 브라우저 */ }
+nickInput.addEventListener('input', () => { try { localStorage.setItem(NKEY, nickInput.value.trim().slice(0, 10)); } catch { /* 무시 */ } });
 
 $('btnPractice').addEventListener('click', () => startGame('practice'));
 $('btnCreate').addEventListener('click', createRoom);
@@ -256,7 +256,7 @@ function closeOverlay() {
 
 function readNick() {
   nick = nickInput.value.trim().slice(0, 10) || '플레이어';
-  localStorage.setItem(NKEY, nick);
+  try { localStorage.setItem(NKEY, nick); } catch { /* 무시 */ }
   return nick;
 }
 
@@ -693,9 +693,34 @@ function onGame(t, d, from) {
   if (['hp', 'kill', 'spawn', 'match', 'lo'].includes(t)) applyGame(t, d);
 }
 
+// 방장이 보낸 경기 상태를 화면에 넣기 전에 정리 (숫자는 숫자로, 아이디는 정해진 모양만)
+const int = (v) => (Number.isFinite(+v) ? Math.trunc(+v) : 0);
+const okId = (v) => typeof v === 'string' && ID_RE.test(v);
+const pair = (v) => (Array.isArray(v) && okId(v[0]) ? [v[0], int(v[1])] : null);
+function cleanMatch(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return null;
+  const c = d.cfg && typeof d.cfg === 'object' ? d.cfg : {};
+  const list = d.list.filter((r) => Array.isArray(r) && okId(r[0])).slice(0, MAX_PLAYERS)
+    .map((r) => [r[0], String(r[1] ?? '').slice(0, 10), int(r[2]), int(r[3]), int(r[4]), r[5] ? 1 : 0, r[6] ? 1 : 0, r[7] === 1 ? 1 : 0]);
+  const ts = (v) => (Array.isArray(v) ? [int(v[0]), int(v[1])] : [0, 0]);
+  const r = d.res && typeof d.res === 'object' ? d.res : null;
+  return {
+    ph: ['lobby', 'countdown', 'play', 'result'].includes(d.ph) ? d.ph : 'lobby',
+    left: Math.max(0, Number(d.left) || 0),
+    cfg: { mode: c.mode === 'tdm' ? 'tdm' : 'ffa', target: int(c.target), time: int(c.time) },
+    ts: ts(d.ts), ot: d.ot ? 1 : 0, list,
+    res: r && {
+      reason: String(r.reason || '').slice(0, 40), mode: r.mode === 'tdm' ? 'tdm' : 'ffa', ts: ts(r.ts),
+      winTeam: r.winTeam === 0 || r.winTeam === 1 ? r.winTeam : -1, win: okId(r.win) ? r.win : null,
+      mvp: pair(r.mvp), head: pair(r.head), streak: pair(r.streak),
+    },
+  };
+}
+
 function applyGame(t, d) {
   if (t === 'match') {
     const prev = match ? match.ph : null;
+    d = cleanMatch(d); if (!d) return;
     match = d; matchAt = performance.now();
     if (prev !== d.ph) onPhase(prev, d.ph);
     renderLobby();
@@ -931,7 +956,7 @@ function renderLobby() {
     const badge = id === hostId ? '<span class="badge host">방장</span>' : ready ? '<span class="badge ready">준비 완료</span>' : '<span class="badge wait">기다리는 중</span>';
     const pg = pings.get(id);
     const ping = id === me() ? '' : pg ? `<small class="ping ${pingColor(pg)}">${pg}ms</small>` : '<small class="ping">…</small>';
-    return `<div class="pCard${id === me() ? ' me' : ''}${tdm ? ' t' + team : ''}${ready || id === hostId ? ' isReady' : ''}" data-id="${id}"><div class="pAva" style="--c:${c}"><i></i>${MINI_HAT}</div><b>${escapeHtml(n)}</b>${badge}${ping}</div>`;
+    return `<div class="pCard${id === me() ? ' me' : ''}${tdm ? ' t' + team : ''}${ready || id === hostId ? ' isReady' : ''}" data-id="${escapeHtml(id)}"><div class="pAva" style="--c:${c}"><i></i>${MINI_HAT}</div><b>${escapeHtml(n)}</b>${badge}${ping}</div>`;
   };
   const empty = (k) => `<button class="pCard empty" data-invite="1" data-id="empty${k}"><span>+</span><small>친구 초대</small></button>`;
   let html = '';
@@ -1271,13 +1296,15 @@ function checkSea() {
   if (fellAt) {
     // 물에 빠진 뒤에는 수면 바로 아래에 떠 있게 (다시 태어날 때까지)
     player.pos[1] = Math.max(player.pos[1], world.seaY - 1.3); player.vel[0] = player.vel[1] = player.vel[2] = 0;
+    // 방장이 못 받았으면(방장이 바뀌는 중 등) 다시 알림 → 물속에 갇히지 않게
+    if (mode === 'room' && net && !dead && performance.now() - fellSentAt > 3500) { fellSentAt = performance.now(); toHost('fell', {}); }
     return;
   }
   if ( dead || player.pos[1] > world.deathY || player.pos[2] < world.seaZ - 0.5) return;
   fellAt = performance.now();
   fx.splash([player.pos[0], world.seaY, player.pos[2]]);
   audio.play('splash');
-  if (mode === 'room' && net) toHost('fell', {});
+  if (mode === 'room' && net) { fellSentAt = fellAt; toHost('fell', {}); }
   else { hud.toast('바다에 빠졌어요'); setTimeout(() => { if (state === 'play' && mode === 'practice' && fellAt) respawn(); }, 900); }
 }
 

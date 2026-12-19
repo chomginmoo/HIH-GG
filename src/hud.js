@@ -104,7 +104,7 @@ export class Hud {
     setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 450); }, 5000);
   }
 
-  // 멀티 킬: 화면 가운데 위에 크게 (n = 짧은 사이 처치 수, 2부터)
+  // 멀티 킬: 화면 가운데 위에 크게 (n = 죽지 않고 이어 간 처치 수, 2부터)
   multiKill(n) {
     const names = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUADRA KILL', 5: 'PENTA KILL' };
     let el = document.getElementById('multiKill');
