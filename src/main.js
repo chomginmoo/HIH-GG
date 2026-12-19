@@ -424,9 +424,13 @@ function netFail(msg, title = '연결하지 못했어요') {
 function makeNet() {
   return new Net({
     onPeer: (id, hello) => {
+      // 방이 가득 찼으면(나 포함 9번째) 방장이 "가득 찼다"고 알려 내보냄. 다른 사람 화면에도 띄우지 않음
+      if (isHost && host) {
+        if (!host.addPlayer(id, hello.nick, hello.lo)) { net.sendGame('full', {}, id); return; }
+        peerLo.set(id, JSON.stringify(hello.lo));
+      } else if (net.list().length >= MAX_PLAYERS) return;
       addRemote(id, hello);
       onHostClaim(id, hello);
-      if (isHost && host) { host.addPlayer(id, hello.nick, hello.lo); peerLo.set(id, JSON.stringify(hello.lo)); }
       hud.sysMessage(`${hello.nick}님이 들어왔어요`);
       if (state === 'play') audio.play('countdown');
       pickSkin();
@@ -446,6 +450,7 @@ function makeNet() {
       pickSkin();
     },
     onLeave: (id, hello) => {
+      const shown = remotes.has(id); // 가득 차서 내보낸 사람은 화면에 띄운 적이 없음
       removeRemote(id);
       if (isHost && host) host.removePlayer(id);
       if (id === hostId) {
@@ -456,7 +461,7 @@ function makeNet() {
         renderLobby();
         return;
       }
-      if (state === 'play') hud.sysMessage(`${hello.nick}님이 나갔어요`);
+      if (state === 'play' && shown) hud.sysMessage(`${hello.nick}님이 나갔어요`);
       renderLobby();
     },
     onPos: (id, snap, t) => { const r = remotes.get(id); if (r) r.push(snap, t); },
@@ -687,6 +692,11 @@ function hostRecv(t, d, from) {
 
 function onGame(t, d, from) {
   if (t === 'chat') { onChat(d, from); return; }
+  if (t === 'full') {
+    // 방장이 보낸 것만 (방장 인사보다 먼저 와도 되게 인사에 적힌 방장 표시도 봄)
+    if (from === hostId || net.list().find((p) => p.id === from)?.host) netFail(`방이 가득 찼어요 (최대 ${MAX_PLAYERS}명)`, '들어갈 수 없어요');
+    return;
+  }
   if (isHost && (t === 'hit' || t === 'ready' || t === 'fell' || t === 'team')) { hostRecv(t, d, from); return; }
   // 체력·처치·부활·경기 상태는 호스트가 보낸 것만 믿음
   if (from !== hostId || !d || typeof d !== 'object') return;
