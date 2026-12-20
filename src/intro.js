@@ -2,7 +2,7 @@
 // HANIL HIGH SCHOOL → "Hanil High Gun Game" 을 타자기처럼 한 글자씩 찍음 → 문장이 다 찍히면 머리글자만 남고 접힘 → HIH GG 로 모임
 // 탭(창)마다 한 번만. 누르거나 키를 치면 바로 넘어간다. 움직임 줄이기 설정이면 건너뜀.
 
-import { addLights, addProp } from './xmas.js';
+import { addLights } from './xmas.js';
 
 const HAT = '<svg class="inHat" viewBox="0 0 120 90"><path d="M14 66 C30 30 60 6 92 10 C104 12 110 22 104 34 C96 26 86 26 78 34 C70 44 66 56 64 66 Z" fill="#e8434f" stroke="#2a1f3d" stroke-width="6" stroke-linejoin="round"/><rect x="6" y="60" width="72" height="20" rx="10" fill="#fff" stroke="#2a1f3d" stroke-width="6"/><circle cx="104" cy="38" r="12" fill="#fff" stroke="#2a1f3d" stroke-width="6"/></svg>';
 
@@ -45,7 +45,6 @@ export function playIntro(onDone) {
     </div>
     <span class="inSkip">눌러서 건너뛰기</span>`;
   addLights(el, 30);
-  addProp(el, 'tree', 'inTree'); addProp(el, 'snowman', 'inSnowman');
   document.body.appendChild(el);
 
   const timers = [];

@@ -357,8 +357,6 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
 @keyframes swing { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(-5deg); } }
 #title .hang.b1 { left: 44%; } #title .hang.b2 { left: 52%; } #title .hang.b3 { left: 61%; } #title .hang.b4 { left: 69%; }
 #lobby .hang.b1 { left: 3%; } #lobby .hang.b2 { left: 7.5%; } #lobby .hang.b3 { left: 91%; } #lobby .hang.b4 { left: 95.5%; }
-#title .pp-tree { left: calc(3vw + 540px); bottom: 28px; width: 104px; }
-#title .pp-snowman { left: calc(3vw + 650px); bottom: 24px; width: 104px; }
 .pp-cane { width: 24px; }
 #title .pp-cane.c1 { left: calc(3vw + 515px); bottom: 30px; transform: rotate(-10deg); }
 #title .pp-cane.c2 { left: calc(3vw + 760px); bottom: 28px; width: 22px; transform: rotate(12deg) scaleX(-1); }
@@ -372,22 +370,16 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
 #title.enter .prop:not(.pp-holly):not(.pp-chipStar) { animation-name: popProp, var(--loop, none); animation-duration: 0.6s, 3s; animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1), ease-in-out; animation-fill-mode: both; animation-delay: 0.55s, 1.2s; }
 #title.enter .pp-star { --loop: starTw; animation-iteration-count: 1, infinite; }
 #title.enter .hang { --loop: swing; animation-iteration-count: 1, infinite; }
-#title.enter .pp-snowman { --loop: snowBob; animation-iteration-count: 1, infinite; }
 @keyframes popProp { from { opacity: 0; translate: 0 20px; scale: 0.7; } to { opacity: 1; translate: 0 0; scale: 1; } }
-@keyframes snowBob { 0%, 100% { rotate: 0deg; } 50% { rotate: -3deg; } }
-.pp-snowman { transform-origin: 50% 100%; }
 #lobby .prop { z-index: 0; }
 #lobby .lobbyPanel { z-index: 1; }
 #lobby .hang { z-index: 2; }
-#lobby .pp-tree { left: 1.2%; bottom: 10px; width: 92px; }
-#lobby .pp-snowman { right: 1.2%; bottom: 8px; width: 96px; animation: snowBob 3s ease-in-out infinite; }
 #lobby .lobbyPanel .pp-holly.h3 { left: 12px; top: 4px; width: 62px; transform: rotate(-14deg); z-index: 2; }
 .lobbyPanel .lbCode { position: relative; }
 .pp-cane.c3 { right: -12px; bottom: -18px; width: 22px; transform: rotate(18deg); z-index: 2 !important; }
 .lbSide { position: relative; }
 .pp-cookie.k2 { right: -10px; bottom: -16px; width: 42px; transform: rotate(14deg); z-index: 2 !important; }
-@media (max-width: 1300px) { #lobby .pp-tree, #lobby .pp-snowman { display: none; } }
-@media (max-width: 1240px) { #title .pp-snowman, #title .pp-cane.c2, #title .pp-tree { display: none; } }
+@media (max-width: 1240px) { #title .pp-cane.c2 { display: none; } }
 
 @media (max-height: 680px) {
   .topBar { top: 56px; }
@@ -439,9 +431,6 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
   #title .prop { opacity: 1 !important; }
 }
 /* 입장 애니메이션 눈밭의 트리·눈사람 */
-#intro .inTree { left: 8%; bottom: 9%; width: clamp(70px, 9vw, 130px); transform: translateY(140%); transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.35s; }
-#intro .inSnowman { right: 9%; bottom: 7%; width: clamp(70px, 9vw, 130px); transform: translateY(140%); transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.5s; }
-#intro.s1 .inTree, #intro.s1 .inSnowman { transform: none; }
 
 /* ── 내 전적 */
 #records { z-index: 30; }

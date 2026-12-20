@@ -1498,7 +1498,7 @@ function playFrame(dt, now) {
     hud.set('rc', $('roomCount'), `${list.length + 1}/${MAX_PLAYERS}명`);
   } else hud.setPing('핑 — (혼자)');
   const prot = protectUntil > performance.now();
-  hud.setHint(dead ? '' : prot ? '부활 보호 중 (쏘면 풀림)' : mode === 'room' && phase() === 'lobby' ? '대기실 · 맞혀도 데미지 없음 · Esc 대기실 화면' : gun.ammo === 0 && !gun.reloading ? 'R 재장전' : (player.crouching && !player.free(player.pos[0], player.pos[1], player.pos[2], BODY.height) ? '머리 위가 막혀 일어설 수 없음' : ''));
+  hud.setHint(dead ? '' : prot ? '부활 보호 중 (쏘면 풀림)' : mode === 'room' && phase() === 'lobby' ? '대기실 · 맞혀도 데미지 없음 · Esc 대기실 화면' : gun.ammo === 0 && !gun.reloading && !gunDef.melee ? 'R 재장전' : (player.crouching && !player.free(player.pos[0], player.pos[1], player.pos[2], BODY.height) ? '머리 위가 막혀 일어설 수 없음' : ''));
   updateMatchHud();
   const tab = active && keys.has('Tab');
   hud.showStats(tab && mode === 'practice', stats);

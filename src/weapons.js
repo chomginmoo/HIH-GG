@@ -43,7 +43,7 @@ function gun(key, o) {
     key, kind,
     model: `assets/guns/${o.model || key}.glb`,
     auto: false, burst: null, pellets: 1, pelletSpread: 0, reloadEach: 0,
-    adsZoom: 1.3, scope: 0, adsTime: 0.06, speedMul: 1, fixedSpeed: o.cls === 'secondary' ? 1.1 : 0, range: 300, silent: false,
+    adsZoom: 1.3, scope: 0, adsTime: 0.06, speedMul: 1, fixedSpeed: o.cls === 'secondary' ? 1.1 : 0, range: 300, silent: false, // fixedSpeed: 클래스와 상관없는 이동 속도 (권총·칼)
     falloff: 'none', sound: 'rifle',
     ...o,
     model: `assets/guns/${o.model || key}.glb`, // o.model 은 파일 이름만 (경로를 덮어쓰지 않게 뒤에서 다시)
@@ -75,11 +75,11 @@ export const WEAPONS = {
   Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: '연발 산탄총', auto: true, body: 10, head: 20, pellets: 8, pelletSpread: 6.5, rpm: 210, mag: 8, reload: 2.8, falloff: 'shotgun', sound: 'shotgun', note: '누르고 있으면 계속 쏘는 산탄총. 가까이서 두 발', recoil: { up: 2.0 } }),
   Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '소드오프', body: 20, head: 39, pellets: 8, pelletSpread: 9, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '총열 자른 2연발. 2발 연속, 7m 넘으면 약함', recoil: { up: 2.2 } }),
   // ── 보조 무기 (모든 클래스)
-  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 20, head: 40, rpm: 380, mag: 9, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
-  Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 95, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
-  Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '파이슨', body: 38, head: 100, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '.357 리볼버. 머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
-  // ── 칼 (3번): 100 — 체력 100 이하는 한 번, 근접전병(120)·중화기병(150)은 두 번. 들고 있으면 이동 130%
-  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 100, head: 100, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, fixedSpeed: 1.3, sound: 'swing', note: '한 번 베면 처치(근접전병·중화기병은 2번), 이동 130%' }),
+  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 20, head: 40, rpm: 380, mag: 9, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 가벼워서 들고 있으면 이동 110%' }),
+  Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 95, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', fixedSpeed: 1.0, note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
+  Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '파이슨', body: 38, head: 100, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', fixedSpeed: 1.0, note: '.357 리볼버. 머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
+  // ── 칼 (3번): 100 — 체력 100 이하는 한 번, 근접전병(120)·중화기병(150)은 두 번. 들고 있으면 이동 115%
+  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 100, head: 100, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, fixedSpeed: 1.15, sound: 'swing', note: '한 번 베면 처치(근접전병·중화기병은 2번), 이동 115%' }),
 };
 
 export const SECONDARIES = ['Pistol_1', 'Pistol_6', 'Revolver_3'];
