@@ -261,7 +261,8 @@ function readNick() {
 }
 
 // ── 무기·클래스
-function speedNow() { return cls.speed * (gunDef ? gunDef.speedMul : 1); }
+// 권총·칼은 클래스와 상관없이 정해진 속도 (권총 110%, 칼 130%), 주무기는 클래스 속도 × 총 배율
+function speedNow() { return gunDef && gunDef.fixedSpeed ? gunDef.fixedSpeed : cls.speed * (gunDef ? gunDef.speedMul : 1); }
 function showWeapon() {
   hud.setWeapon(gunDef.name, cls.name);
   hud.setSlots(guns.map((g) => g.def.name), slot);
@@ -1235,7 +1236,7 @@ function vfov(hdeg, aspect, zoom = 1) {
 let last = performance.now() / 1000;
 let acc = 0;
 let adsT = 0;
-let sprintRecover = 0;
+let sprintRecover = 0, sprintLatch = false;
 let wasSprinting = false;
 let shake = 0;
 let crossGap = 14;
@@ -1344,7 +1345,8 @@ function playFrame(dt, now) {
   hud.chatFade(chatOpen);
   const fire = can && inp.trigger;
   const adsWant = can && inp.ads && !gun.reloading && !gun.melee;
-  const sprintWant = can && inp.sprint && !fire && !adsWant;
+  // 한 번 달리기 시작하면 Shift 를 떼도 앞으로 가는 동안 계속 달림 → Shift 를 누른 채 Space 가 안 먹는 키보드·한글 입력기에서도 달리며 점프 가능
+  const sprintWant = can && (inp.sprint || (sprintLatch && inp.fwd > 0.5)) && !fire && !adsWant;
   if (can && (pressed.has('KeyC') || inp.crouchPressed)) player.toggleCrouch();
   if (can && (pressed.has('KeyR') || inp.reloadPressed)) gun.startReload();
   // 무기 바꾸기: 1 2 3, Q = 직전 무기, 휠 = 다음·이전
@@ -1382,6 +1384,7 @@ function playFrame(dt, now) {
   }
   if (steps === 6) acc = 0;
   checkSea();
+  sprintLatch = player.sprinting;
   if (wasSprinting && !player.sprinting) sprintRecover = 0.12;
   wasSprinting = player.sprinting;
   sprintRecover -= dt;

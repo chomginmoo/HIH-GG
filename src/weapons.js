@@ -44,7 +44,7 @@ function gun(key, o) {
     key, kind,
     model: `assets/guns/${o.model || key}.glb`,
     auto: false, burst: null, pellets: 1, pelletSpread: 0, reloadEach: 0,
-    adsZoom: 1.3, scope: 0, adsTime: 0.06, speedMul: 1, range: 300, silent: false,
+    adsZoom: 1.3, scope: 0, adsTime: 0.06, speedMul: 1, fixedSpeed: o.cls === 'secondary' ? 1.1 : 0, range: 300, silent: false,
     falloff: 'none', sound: 'rifle',
     ...o,
     model: `assets/guns/${o.model || key}.glb`, // o.model 은 파일 이름만 (경로를 덮어쓰지 않게 뒤에서 다시)
@@ -79,8 +79,8 @@ export const WEAPONS = {
   Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 17, head: 34, rpm: 380, mag: 8, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
   Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 60, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
   Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '파이슨', body: 38, head: 100, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '.357 리볼버. 머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
-  // ── 칼 (3번): 100 — 체력 100 이하는 한 번, 중화기병(150)은 두 번. 들고 있으면 이동 115%
-  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 100, head: 100, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, speedMul: 1.15, sound: 'swing', note: '한 번 베면 처치(중화기병은 2번), 이동 115%' }),
+  // ── 칼 (3번): 100 — 체력 100 이하는 한 번, 근접전병(120)·중화기병(150)은 두 번. 들고 있으면 이동 130%
+  Knife: gun('Knife', { cls: 'knife', name: '칼', body: 100, head: 100, rpm: 130, mag: 0, reload: 0, melee: true, range: 2.4, fixedSpeed: 1.3, sound: 'swing', note: '한 번 베면 처치(근접전병·중화기병은 2번), 이동 130%' }),
 };
 
 export const SECONDARIES = ['Pistol_1', 'Pistol_6', 'Revolver_3'];

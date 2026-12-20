@@ -10,13 +10,14 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // 막대 길이 (0~1). 가장 센 총이 꽉 차도록 대략 맞춤
 const FALL_END = { none: 1, rifle: 0.85, longRifle: 0.9, pistol: 0.6, smg: 0.45, smgShort: 0.42, shotgun: 0.25, pump: 0.32, doubleBarrel: 0.2 };
 function bars(def, cls) {
+  const spd = def.fixedSpeed || cls.speed * def.speedMul;
   const dmg = def.body * def.pellets;
   return [
     ['데미지', Math.min(1, dmg / 100), def.pellets > 1 ? `${def.body}×${def.pellets}` : `${def.body}`],
     ['연사', Math.min(1, def.rpm / 1100), `${def.rpm}/분`],
     ['탄창', def.mag ? Math.min(1, Math.sqrt(def.mag / 100)) : 0, def.mag ? `${def.mag}발` : '—'],
     ['사거리', def.melee ? 0.03 : FALL_END[def.falloff] ?? 1, def.melee ? '2.4m' : def.falloff === 'none' ? '감소 없음' : ''],
-    ['이동', Math.min(1, (cls.speed * def.speedMul) / 1.35), `${Math.round(cls.speed * def.speedMul * 100)}%`],
+    ['이동', Math.min(1, spd / 1.35), `${Math.round(spd * 100)}%`],
   ];
 }
 
