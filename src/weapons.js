@@ -6,7 +6,6 @@ export const FALLOFF = {
   smg: { start: 25, end: 45, min: 0.75 },
   smgShort: { start: 25, end: 40, min: 0.7 },   // 스콜피온형: 25m부터 감소
   shotgun: { start: 10, end: 20, min: 0.3 },
-  pump: { start: 14, end: 26, min: 0.35 },       // M870: 산탄 중 가장 멀리
   doubleBarrel: { start: 7, end: 18, min: 0.25 }, // 2연발: 7m부터 줄어 18m에서 25%
   pistol: { start: 25, end: 40, min: 0.8 },
   none: null,
@@ -72,11 +71,11 @@ export const WEAPONS = {
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: 'M24', body: 60, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '7.62mm 볼트식. 저격수 기본 총' }),
   SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: 'AWM', body: 100, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '.338 대구경. 몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
   SniperRifle_4: gun('SniperRifle_4', { cls: 'sniper', name: 'M110형', body: 34, head: 110, rpm: 200, mag: 10, reload: 2.6, scope: 2, adsTime: 0.15, sound: 'sniper', note: '7.62mm 반자동 지정사수 소총. 조준경 2배', recoil: { up: 1.4, kick: 1.4 } }),
-  // ── 근접전병: 산탄총 (한 발에 8알). M870 은 한 발씩 재장전, 소드오프는 2발 한꺼번에
-  Shotgun_1: gun('Shotgun_1', { cls: 'melee', name: 'M870', body: 14, head: 27, pellets: 8, pelletSpread: 5, rpm: 95, mag: 6, reloadEach: 0.5, falloff: 'pump', sound: 'shotgun', cycle: 'pump', note: '펌프식. 산탄이 덜 퍼져 중거리까지. 근접전병 기본 총' }),
+  // ── 근접전병: 산탄총 (한 발에 8알). 연발 산탄총은 누르고 있으면 계속, 소드오프는 2발 한꺼번에
+  Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: '연발 산탄총', auto: true, body: 10, head: 20, pellets: 8, pelletSpread: 6.5, rpm: 210, mag: 8, reload: 2.8, falloff: 'shotgun', sound: 'shotgun', note: '누르고 있으면 계속 쏘는 산탄총. 가까이서 두 발', recoil: { up: 2.0 } }),
   Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '소드오프', body: 20, head: 39, pellets: 8, pelletSpread: 9, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '총열 자른 2연발. 2발 연속, 7m 넘으면 약함', recoil: { up: 2.2 } }),
   // ── 보조 무기 (모든 클래스)
-  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 17, head: 34, rpm: 380, mag: 8, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
+  Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 20, head: 40, rpm: 380, mag: 9, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 기본 보조 무기' }),
   Pistol_6: gun('Pistol_6', { cls: 'secondary', name: '데저트 이글', body: 30, head: 95, rpm: 200, mag: 7, reload: 1.9, falloff: 'pistol', sound: 'revolver', note: '.50 대구경 권총. 한 발이 세고 반동 큼', recoil: { up: 1.6, kick: 1.5 } }),
   Revolver_3: gun('Revolver_3', { cls: 'secondary', name: '파이슨', body: 38, head: 100, rpm: 100, mag: 6, reload: 2.6, falloff: 'pistol', sound: 'revolver', note: '.357 리볼버. 머리 한 방', recoil: { up: 2.0, kick: 1.8 }, draw: 0.35 }),
   // ── 칼 (3번): 100 — 체력 100 이하는 한 번, 근접전병(120)·중화기병(150)은 두 번. 들고 있으면 이동 130%
