@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // 막대 길이 (0~1). 가장 센 총이 꽉 차도록 대략 맞춤
-const FALL_END = { none: 1, rifle: 0.85, longRifle: 0.9, pistol: 0.6, smg: 0.45, smgShort: 0.35, shotgun: 0.25, pump: 0.32, doubleBarrel: 0.2 };
+const FALL_END = { none: 1, rifle: 0.85, longRifle: 0.9, pistol: 0.6, smg: 0.45, smgShort: 0.42, shotgun: 0.25, pump: 0.32, doubleBarrel: 0.2 };
 function bars(def, cls) {
   const dmg = def.body * def.pellets;
   return [
