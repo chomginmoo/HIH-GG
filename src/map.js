@@ -438,6 +438,15 @@ function ladder(B, { x, z, y0, y1, face, exit, w = 0.8, cage = false, t = C.dark
   const E = exit ? DIRS[exit] : [-nx, -nz];
   B.ladders.push({ min, max, n: [nx, 0, nz], exit: [E[0], 0, E[1]], top: y1, bottom: y0 });
 }
+// 건물 바깥 테두리 띠 (보이기만). 예전엔 건물 전체를 덮는 판이라 실내·옥상에서 바닥·가슴 높이 판으로 보였다
+function band(B, x0, y0, z0, x1, y1, z1, mat = 'trim', opt = { collide: false }) {
+  // x0..x1·z0..z1: 띠의 바깥 끝 (벽보다 조금 밖). 안쪽 두께는 벽 안으로 0.3m
+  const t = 0.3;
+  B.box(x0, y0, z0, x1, y1, z0 + t, mat, opt);
+  B.box(x0, y0, z1 - t, x1, y1, z1, mat, opt);
+  B.box(x0, y0, z0 + t, x0 + t, y1, z1 - t, mat, opt);
+  B.box(x1 - t, y0, z0 + t, x1, y1, z1 - t, mat, opt);
+}
 // 점프대: 밟으면 to 로 T초 동안 날아간다
 function jumpPad(B, x, z, y, to, T) {
   B.box(x - 1.15, y, z - 1.15, x + 1.15, y + 0.08, z + 1.15, 'hazard', { noAo: true });
@@ -545,9 +554,12 @@ function rack(B, axis, x0, z0, x1, z1, h, r) {
 function switchback(B, x0, z0, base, floors, mat = 'steel') {
   for (let f = 0; f < floors; f++) {
     const y = base + f * 4;
-    B.stairs('z', 1, z0, x0, x0 + 1.8, y, 8, 0.3, mat, { fill: y });
+    // 1층 계단만 아래를 꽉 채우고, 위층 계단은 칸마다 얇은 판 → 아래층 계단 위 머리 공간이 3.75m 로 일정
+    // (예전엔 위층 계단 아래를 시작 높이까지 채워서 아래층 계단 끝의 천장이 2m 뿐이라 점프하면 화면이 천장을 뚫었다)
+    const op = f === 0 ? { fill: base } : { thin: true };
+    B.stairs('z', 1, z0, x0, x0 + 1.8, y, 8, 0.3, mat, op);
     B.box(x0, f === 0 ? base : y + 1.75, z0 + 2.4, x0 + 3.8, y + 2, z0 + 3.7, mat);
-    B.stairs('z', -1, z0 + 2.4, x0 + 2.0, x0 + 3.8, y + 2, 8, 0.3, mat, { fill: f === 0 ? base : y + 2 });
+    B.stairs('z', -1, z0 + 2.4, x0 + 2.0, x0 + 3.8, y + 2, 8, 0.3, mat, op);
   }
   B.box(x0 + 1.8, base, z0, x0 + 2.0, base + floors * 4, z0 + 2.4, 'plaster'); // 두 계단 사이 칸막이
 }
@@ -579,7 +591,7 @@ function warehouse(B, r) {
   }
   // 지붕 (사다리 구멍 하나)
   B.slab(X0, Z0, X1, Z1, H - 0.4, H, 'roof', [[30.4, 6.3, 31.6, 7.45]]);
-  B.box(X0 - 0.2, H - 0.5, Z0 - 0.2, X1 + 0.2, H - 0.3, Z1 + 0.2, 'trim', { collide: false });
+  band(B, X0 - 0.2, H - 0.5, Z0 - 0.2, X1 + 0.2, H - 0.3, Z1 + 0.2);
   // 지붕 난간벽 0.5m (구름다리 ① 자리 z 8~10 은 비움)
   B.box(X0, H, Z0, X1, H + 0.5, Z0 + 0.25, 'trim');
   B.box(X0, H, Z1 - 0.25, X1, H + 0.5, Z1, 'trim');
@@ -656,13 +668,13 @@ function office(B) {
   B.wall('x', X0, X1, Z1 - T, Z1, 0, 12, 'plaster', sh, o);
   B.wall('z', iz0, iz1, X0, X0 + T, 0, 12, 'plaster', wh, o);
   B.wall('z', iz0, iz1, X1 - T, X1, 0, 12, 'plaster', eh, o);
-  for (const y of [3.85, 7.85]) B.box(X0 - 0.08, y, Z0 - 0.08, X1 + 0.08, y + 0.2, Z1 + 0.08, 'trim', { collide: false });
-  B.box(X0 - 0.05, 0, Z0 - 0.05, X1 + 0.05, 0.5, Z1 + 0.05, 'trim', { collide: false });
+  for (const y of [3.85, 7.85]) band(B, X0 - 0.08, y, Z0 - 0.08, X1 + 0.08, y + 0.2, Z1 + 0.08);
+  band(B, X0 - 0.05, 0, Z0 - 0.05, X1 + 0.05, 0.5, Z1 + 0.05);
   // 바닥판·옥상 (계단 구멍 x 44.3~48.1, z 12~15.7)
   const hole = [ix0, 12, 48.1, iz1 + 0.01];
   for (const y of [4, 8]) B.slab(ix0, iz0, ix1, iz1, y - 0.25, y, 'tiles', [hole]);
   B.slab(X0, Z0, X1, Z1, 11.75, 12, 'roof', [hole]);
-  B.box(X0 - 0.15, 11.6, Z0 - 0.15, X1 + 0.15, 11.8, Z1 + 0.15, 'trim', { collide: false });
+  band(B, X0 - 0.15, 11.6, Z0 - 0.15, X1 + 0.15, 11.8, Z1 + 0.15);
   switchback(B, ix0, 12, 0, 3);
   // 층마다 넓은 방 하나: 계단실 옆벽만 남기고, 기둥 두 개와 책상·캐비닛을 엄폐물로
   for (let f = 0; f < 3; f++) {
@@ -687,7 +699,10 @@ function office(B) {
   B.box(X1 - 0.25, 12, Z0 + 0.25, X1, PH, Z1 - 0.25, 'plaster', o);
   B.box(X0, 12, Z0 + 0.25, X0 + 0.25, PH, 8, 'plaster', o);
   B.box(X0, 12, 10, X0 + 0.25, PH, 11.4, 'plaster', o);
-  B.box(X0 - 0.06, PH, Z0 - 0.06, X1 + 0.06, PH + 0.1, Z1 + 0.06, 'trim', { collide: false });
+  // 난간벽 위 덮개 (난간벽마다 따로 → 구름다리 ① 들어오는 자리(서쪽 z 8~10)는 비움)
+  const cap = (x0, z0, x1, z1) => B.box(x0 - 0.06, PH, z0 - 0.06, x1 + 0.06, PH + 0.1, z1 + 0.06, 'trim', { collide: false });
+  cap(X0, Z0, X1, Z0 + 0.25); cap(X0, Z1 - 0.25, X1, Z1); cap(X1 - 0.25, Z0 + 0.25, X1, Z1 - 0.25);
+  cap(X0, Z0 + 0.25, X0 + 0.25, 8); cap(X0, 10, X0 + 0.25, 11.4);
   // 옥상 계단실 (북쪽으로 문)
   B.wall('x', X0, 48.4, 11.4, 11.7, 12, 14.5, 'plaster', [{ a: 46.3, b: 48.1, y0: 12, y1: 14.3 }], o);
   B.box(48.1, 12, 11.7, 48.4, 14.5, Z1 - 0.25, 'plaster', o);
@@ -717,8 +732,8 @@ function tower(B) {
     { a: 99.5, b: 101.5, y0: 10, y1: 12.4 }, { a: 96, b: 97.6, y0: 0, y1: 2.4 }], o);
   B.wall('z', iz0, iz1, X0, X0 + T, 0, TOP, 'plaster', [band(9, 17, 5), band(9, 17, 10), top(8.6, 17.4), { a: 12.2, b: 14, y0: 0, y1: 2.4 }], o);
   B.wall('z', iz0, iz1, X1 - T, X1, 0, TOP, 'plaster', [band(9, 17, 5), band(9, 17, 10), top(8.6, 17.4), { a: 10, b: 16, y0: 1.2, y1: 2.6 }], o);
-  B.box(X0 - 0.06, 0, Z0 - 0.06, X1 + 0.06, 1.0, Z1 + 0.06, 'concrete', { collide: false });
-  for (const y of [4.85, 9.85, 14.85]) B.box(X0 - 0.12, y, Z0 - 0.12, X1 + 0.12, y + 0.25, Z1 + 0.12, 'trim', { collide: false });
+  band(B, X0 - 0.06, 0, Z0 - 0.06, X1 + 0.06, 1.0, Z1 + 0.06, 'concrete');
+  for (const y of [4.85, 9.85, 14.85]) band(B, X0 - 0.12, y, Z0 - 0.12, X1 + 0.12, y + 0.25, Z1 + 0.12);
   B.box(CORE[0], 0, CORE[1], CORE[2], TOP, CORE[3], 'concrete');
   // 5·10m 층: 계단 칸을 둘러싼 회랑. 15m 층: 마지막 두 변 위만 비움. 20m 꼭대기: 사다리 구멍
   for (const y of [5, 10]) B.slab(ix0, iz0, ix1, iz1, y - 0.25, y, 'tiles', [LANE]);
@@ -763,7 +778,7 @@ function tower(B) {
   B.box(X0, TOP, Z1 - 0.25, X1, TOP + 0.8, Z1, 'plaster', o);
   B.box(X0, TOP, Z0 + 0.25, X0 + 0.25, TOP + 0.8, Z1 - 0.25, 'plaster', o);
   B.box(X1 - 0.25, TOP, Z0 + 0.25, X1, TOP + 0.8, Z1 - 0.25, 'plaster', o);
-  B.box(X0 - 0.06, TOP + 0.8, Z0 - 0.06, X1 + 0.06, TOP + 0.9, Z1 + 0.06, 'trim', { collide: false });
+  band(B, X0 - 0.06, TOP + 0.8, Z0 - 0.06, X1 + 0.06, TOP + 0.9, Z1 + 0.06); // 난간벽 위 덮개 (테두리만)
   B.box(103, TOP, 9, 103.3, TOP + 6, 9.3, 'paint', { tint: C.red, collide: false });
   B.box(102.9, TOP + 6, 8.9, 103.4, TOP + 6.3, 9.4, 'lamp', { collide: false });
   B.box(96.4, TOP, 9.4, 97.6, TOP + 1.6, 10.6, 'paint', { tint: C.gray });
@@ -788,8 +803,8 @@ function freezer(B, r) {
     { a: 32.5, b: 36, y0: 0, y1: 3.6 }, { a: 40.5, b: 44, y0: 0, y1: 3.6 }, { a: 36.8, b: 39.8, y0: 1.2, y1: 3.4 }, { a: 44.8, b: 47, y0: 1.2, y1: 3.4 },
   ], o);
   B.wall('z', iz0, iz1, X1 - T, X1, 0, H, 'panel', [{ a: 34, b: 35.6, y0: 0, y1: 2.4 }, { a: 42, b: 46, y0: 1.2, y1: 3.4 }], o);
-  B.box(X0 - 0.05, 4.6, Z0 - 0.05, X1 + 0.05, 5.0, Z1 + 0.05, 'paint', { collide: false, tint: C.blue });
-  B.box(X0 - 0.05, 0, Z0 - 0.05, X1 + 0.05, 0.4, Z1 + 0.05, 'concrete', { collide: false });
+  band(B, X0 - 0.05, 4.6, Z0 - 0.05, X1 + 0.05, 5.0, Z1 + 0.05, 'paint', { collide: false, tint: C.blue });
+  band(B, X0 - 0.05, 0, Z0 - 0.05, X1 + 0.05, 0.4, Z1 + 0.05, 'concrete');
   for (const a of [91.5, 99.5, 107.5]) {
     B.box(a - 0.3, 4.3, Z1, a + 4.3, 4.45, Z1 + 1.2, 'paint', { tint: C.gray });
     B.box(a - 0.25, 0, Z1, a - 0.05, 0.9, Z1 + 0.3, 'tire', { collide: false });
@@ -797,7 +812,7 @@ function freezer(B, r) {
   }
   // 지붕 + 난간벽 (북쪽 x 99.5~101.5 은 구름다리 ③, 동쪽 z 39.4~40.6 은 사다리 자리)
   B.box(X0, H - 0.3, Z0, X1, H, Z1, 'roof');
-  B.box(X0 - 0.15, H - 0.4, Z0 - 0.15, X1 + 0.15, H - 0.25, Z1 + 0.15, 'trim', { collide: false });
+  band(B, X0 - 0.15, H - 0.4, Z0 - 0.15, X1 + 0.15, H - 0.25, Z1 + 0.15);
   B.box(X0, H, Z1 - 0.25, X1, H + 0.5, Z1, 'trim');
   B.box(X0, H, Z0, 99.5, H + 0.5, Z0 + 0.25, 'trim');
   B.box(101.5, H, Z0, X1, H + 0.5, Z0 + 0.25, 'trim');
@@ -839,7 +854,7 @@ function workshop(B) {
   B.box(X1, 0, 51.6, X1 + 0.12, 3.9, 51.8, 'hazard', { collide: false });
   // 지붕 + 난간벽 (남쪽 x 5.4~6.6 은 사다리 자리)
   B.box(X0, H - 0.3, Z0, X1, H, Z1, 'roof');
-  B.box(X0 - 0.15, H - 0.45, Z0 - 0.15, X1 + 0.15, H - 0.3, Z1 + 0.15, 'trim', { collide: false });
+  band(B, X0 - 0.15, H - 0.45, Z0 - 0.15, X1 + 0.15, H - 0.3, Z1 + 0.15);
   B.box(X0, H, Z0, X1, H + 0.6, Z0 + 0.25, 'trim');
   B.box(X0, H, Z1 - 0.25, 5.4, H + 0.6, Z1, 'trim');
   B.box(6.6, H, Z1 - 0.25, X1, H + 0.6, Z1, 'trim');
@@ -960,7 +975,7 @@ function bridgeHouse(B) {
     { a: 77.5, b: 80.5, y0: 4, y1: 6.6 }, port(74.5, 76.5, 4), port(81.5, 83.5, 4), port(74.5, 77, 8), port(81, 83.5, 8), big(73.6, 84.4),
   ], o);
   B.wall('z', iz0, iz1, X1 - T, X1, 4, 16, 'plaster', [port(74.5, 77, 8), big(74, 77.5)], o);
-  for (const y of [7.85, 11.85]) B.box(X0 - 0.08, y, Z0 - 0.08, X1 + 0.08, y + 0.2, Z1 + 0.08, 'trim', { collide: false, tint: C.blue });
+  for (const y of [7.85, 11.85]) band(B, X0 - 0.08, y, Z0 - 0.08, X1 + 0.08, y + 0.2, Z1 + 0.08, 'trim', { collide: false, tint: C.blue });
   // 층 바닥 (계단 구멍 x 94.9~98.7, z 78~81.7 — 사무동과 같은 꺾인 계단)
   const SX = 94.9, SZ = 78;
   for (const y of [8, 12]) B.slab(ix0, iz0, ix1, iz1, y - 0.25, y, 'tiles', [[SX, SZ, SX + 3.8, SZ + 3.7]]);
@@ -1072,7 +1087,7 @@ export function buildMap(scene, renderer) {
   B.flat(-200, 0, 0, SEA_Z, -0.02, 'asphalt');
   B.flat(120, 0, 320, SEA_Z, -0.02, 'asphalt');
   // 바다 (총알이 수면에서 멈추도록 얇은 판, 바닷속 바닥은 끝없이 떨어지지 않게)
-  B.flat(-300, SEA_Z, 420, 520, SEA_Y, 'water', { noDark: true });
+  // (보이는 수면은 아래 seaMesh 셰이더로 따로 그림)
   B.box(-60, SEA_Y - 0.1, SEA_Z, 180, SEA_Y, 140, 'water', { visual: false, shot: true });
   B.box(-60, -12, SEA_Z, 180, -11, 140, 'concrete', { visual: false, ghost: true });
 
@@ -1093,9 +1108,19 @@ export function buildMap(scene, renderer) {
   B.box(-0.5, 3.2, -0.5, 120.5, 3.35, 0.1, 'trim', { collide: false });
   B.box(-0.5, 3.2, 0.1, 0.1, 3.35, SEA_Z - 0.6, 'trim', { collide: false });
   B.box(119.9, 3.2, 0.1, 120.5, 3.35, SEA_Z - 0.6, 'trim', { collide: false });
-  for (let x = 0; x < 120; x += 2.5) B.box(x, 3.35, -0.25, x + 0.06, 4.1, -0.19, 'steel', { collide: false });
-  B.box(0, 3.85, -0.25, 120, 3.9, -0.19, 'steel', { collide: false });
-  B.box(0, 4.05, -0.25, 120, 4.1, -0.19, 'steel', { collide: false });
+  // 울타리 위 철망 (보이기만, 6m). 경비실 지붕 등에서 보면 넘어갈 수 있을 것 같은데 보이지 않는 벽에 막혀
+  // '앞으로 못 가는' 것처럼 보였다 → 경계를 눈에 보이게
+  const FT = 6.2, fv = { collide: false, noAo: true };
+  for (let x = 0; x <= 120; x += 2.5) B.box(x - 0.03, 3.35, -0.25, x + 0.03, FT, -0.19, 'steel', fv);
+  for (let z = 2.5; z < SEA_Z - 0.6; z += 2.5) {
+    B.box(-0.25, 3.35, z - 0.03, -0.19, FT, z + 0.03, 'steel', fv);
+    B.box(120.19, 3.35, z - 0.03, 120.25, FT, z + 0.03, 'steel', fv);
+  }
+  for (let y = 3.85; y < FT; y += 0.45) {
+    B.box(0, y, -0.25, 120, y + 0.04, -0.19, 'steel', fv);
+    B.box(-0.25, y, 0, -0.19, y + 0.04, SEA_Z - 0.6, 'steel', fv);
+    B.box(120.19, y, 0, 120.25, y + 0.04, SEA_Z - 0.6, 'steel', fv);
+  }
   B.box(-1, -12, -1, 0, 60, 92, 'concrete', { visual: false, ghost: true });
   B.box(120, -12, -1, 121, 60, 92, 'concrete', { visual: false, ghost: true });
   B.box(-1, -12, -1, 121, 60, 0, 'concrete', { visual: false, ghost: true });
@@ -1271,7 +1296,6 @@ export function buildMap(scene, renderer) {
   // ── 메시 만들기 (재질마다 하나로 합쳐 한 번에 그림)
   const meshes = [];
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  let water = null;
   for (const [mat, G] of B.groups) {
     const m = MATS[mat];
     const geo = new THREE.BufferGeometry();
@@ -1291,7 +1315,6 @@ export function buildMap(scene, renderer) {
     mesh.castShadow = !m.overlay && !m.flat && !m.noShadow && !m.basic;
     mesh.receiveShadow = !m.basic;
     mesh.userData.mat = mat;
-    if (mat === 'water') water = mesh;
     scene.add(mesh);
     meshes.push(mesh);
   }
@@ -1392,9 +1415,10 @@ export function buildMap(scene, renderer) {
     { name: '창고 캐트워크', a: [9, 5, 7.05], b: [31, 5, 7.05], speed: 3.2 },
   ];
 
-  const waterTex = water && water.material.map;
+  const sea = seaMesh();
+  scene.add(sea);
   function update(t) {
-    if (waterTex) { waterTex.offset.x = Math.sin(t * 0.21) * 0.08; waterTex.offset.y = t * 0.012; }
+    sea.material.uniforms.uT.value = t;
   }
 
   return {
@@ -1402,6 +1426,71 @@ export function buildMap(scene, renderer) {
     ladders: B.ladders, pads: B.pads, indoorAt: darkAt, update,
     seaZ: SEA_Z, seaY: SEA_Y, deathY: DEATH_Y, center: [60, 0, 45], size: [120, 90],
   };
+}
+
+// 바다: 물결(여러 방향 사인파 합) 법선, 비스듬히 볼수록 하늘이 비치고(프레넬), 해 반사, 부두 끝 거품.
+// 조금 비쳐 보여서 가라앉는 사람도 보임
+function seaMesh() {
+  const geo = new THREE.PlaneGeometry(720, 451);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(60, SEA_Y, SEA_Z + 225.5);
+  const sun = new THREE.Vector3(38, 70, 22).normalize(); // main.js 해 방향 (98,70,67) - (60,0,45)
+  const mat = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uT: { value: 0 }, uSun: { value: sun }, uEdgeZ: { value: SEA_Z },
+      uDeep: { value: new THREE.Color(0x14405f) }, uShallow: { value: new THREE.Color(0x24687e) },
+      uHor: { value: new THREE.Color(0x9fc2e0) }, uZen: { value: new THREE.Color(0x4f95e0) },
+    }]),
+    vertexShader: `
+      varying vec3 vW;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uT; uniform vec3 uSun, uDeep, uShallow, uHor, uZen; uniform float uEdgeZ;
+      varying vec3 vW;
+      #include <common>
+      #include <fog_pars_fragment>
+      vec2 wv(vec2 p, vec2 d, float f, float s, float a) { return d * (a * f * cos(dot(p, d) * f + uT * s)); }
+      void main() {
+        vec2 p = vW.xz;
+        vec2 g = wv(p, vec2(0.857, 0.514), 0.35, 1.1, 0.34) + wv(p, vec2(-0.573, 0.819), 0.62, 1.7, 0.2)
+               + wv(p, vec2(0.196, -0.981), 1.35, 2.6, 0.08) + wv(p, vec2(0.958, -0.287), 2.8, 3.9, 0.04)
+               + wv(p, vec2(-0.83, -0.56), 5.1, 5.3, 0.018);
+        float dist = length(cameraPosition - vW);
+        g *= mix(1.0, 0.3, smoothstep(15.0, 140.0, dist)); // 멀리는 잔물결을 줄여 줄무늬 지글거림 방지
+        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+        vec3 v = normalize(cameraPosition - vW);
+        float nv = max(dot(n, v), 0.0);
+        float fres = 0.04 + 0.96 * pow(1.0 - nv, 4.0);
+        float e = vW.z - uEdgeZ;
+        vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 50.0, e));
+        col *= 0.8 + 0.35 * max(dot(n, uSun), 0.0);
+        // 하늘 반사: 물결 따라 반사 방향이 바뀌어 위쪽 파란 하늘·지평선이 섞여 보임
+        vec3 r = reflect(-v, n);
+        vec3 sky = mix(uHor, uZen, smoothstep(0.0, 0.5, r.y));
+        col = mix(col, sky, min(fres, 0.5));
+        vec3 h = normalize(uSun + v);
+        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 400.0) * 1.4;
+        // 부두 벽에 부딪히는 흰 거품
+        float foam = smoothstep(1.6, 0.0, e) * (0.55 + 0.45 * sin(p.x * 1.7 + uT * 1.4 + sin(p.x * 0.31) * 3.0));
+        col = mix(col, vec3(0.9, 0.95, 1.0), clamp(foam, 0.0, 1.0) * 0.55);
+        gl_FragColor = vec4(col, mix(0.8, 0.97, fres));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.matrixAutoUpdate = false; m.updateMatrix();
+  m.userData.mat = 'water';
+  return m;
 }
 
 // 하늘과 구름

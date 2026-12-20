@@ -15,7 +15,9 @@ export const DEFAULTS = { ffa: { target: 25, time: 8 }, tdm: { target: 50, time:
 export const TEAM_MAX = 4;        // 팀전은 4대 4까지
 export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1킬 하는 팀 승
 export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
-export const FALL_CREDIT_MS = 3000; // 맞고 3초 안에 바다에 떨어지면 때린 사람의 킬
+export const FALL_CREDIT_MS = 8000; // 맞고 8초 안에 바다에 빠지면 때린 사람의 킬 (가라앉는 최대 5.5초 포함)
+export const REGEN_DELAY_MS = 6000; // 6초 동안 쏘지도 맞지도 않으면
+export const REGEN_PER_S = 8;       // 초당 8씩 회복
 
 const MAX_IN_ROOM = 8;
 
@@ -178,7 +180,7 @@ export class HostMatch {
   }
 
   // 그 사람이 총을 쏘면 부활 보호가 바로 풀림
-  onShot(id) { const p = this.players.get(id); if (p) p.protectUntil = 0; }
+  onShot(id) { const p = this.players.get(id); if (p) { p.protectUntil = 0; p.lastFireAt = this.now(); } }
 
   // hit: {v 맞은 사람, part 'head'|'body', dist, w 무기, s 발사 번호, t 쏜 쪽 시각(ms)}
   onHit(shooterId, hit) {
@@ -320,8 +322,27 @@ export class HostMatch {
     this.broadcast(true);
   }
 
+  // 체력 회복: 살아 있고 일정 시간 쏘지도 맞지도 않았으면 천천히 (정수가 바뀔 때만, 0.25초마다 알림)
+  regen(t) {
+    const dt = Math.min(0.5, Math.max(0, (t - (this.lastRegenT ?? t)) / 1000));
+    this.lastRegenT = t;
+    for (const p of this.players.values()) {
+      if (!p.alive || p.hp >= p.maxHp) { p.regenAcc = 0; continue; }
+      const quiet = t - Math.max(p.lastFireAt ?? -1e9, p.lastHitAt ?? -1e9, p.spawnedAt ?? -1e9);
+      if (quiet < REGEN_DELAY_MS) { p.regenAcc = 0; continue; }
+      p.regenAcc = (p.regenAcc || 0) + REGEN_PER_S * dt;
+      const add = Math.floor(p.regenAcc);
+      if (add >= 2 || (add >= 1 && p.hp + add >= p.maxHp)) {
+        p.regenAcc -= add;
+        p.hp = Math.min(p.maxHp, p.hp + add);
+        this.io.send('hp', { v: p.id, hp: p.hp, a: null, d: 0, h: 0, heal: 1 });
+      }
+    }
+  }
+
   tick() {
     const t = this.now();
+    this.regen(t);
     if (this.phase === 'countdown' && t >= this.phaseEnd) {
       this.phase = 'play';
       this.phaseEnd = t + this.cfg.time * 60000;

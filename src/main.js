@@ -84,6 +84,10 @@ let isHost = false, hostId = null, host = null;
 let match = null, matchAt = 0;         // 호스트가 마지막으로 보낸 경기 상태와 받은 시각
 let dead = false, deadAt = 0, deathBy = null;
 let protectUntil = 0;
+const underwater = { on: false, el: Object.assign(document.createElement('div'), { id: 'underwater' }) };
+Object.assign(underwater.el.style, { position: 'fixed', inset: '0', pointerEvents: 'none', opacity: '0', transition: 'opacity .25s',
+  background: 'radial-gradient(ellipse at 50% 0%, rgba(60,140,170,.55), rgba(10,45,70,.85))', zIndex: '2' });
+document.body.appendChild(underwater.el);
 let fellAt = 0, fellSentAt = 0;          // 바다에 빠진 시각 (0 = 아님)
 let shotSeq = 0;
 let shotClock = 0; // 발사 시각(ms). 한 프레임에 여러 발이 나가도 연사 간격만큼 벌려 둠
@@ -1303,20 +1307,40 @@ function menuFrame(dt) {
 }
 
 // 바다에 빠짐 (계획서 8장): 연습은 바로 다시 시작, 방에서는 호스트에게 알려 데스 처리
+// 바다에 빠지면 바로 죽지 않고 천천히 가라앉는다 (그동안 맞힐 수 있음). 머리까지 잠기면 빠진 것으로 침
+const SINK_START = 0.55, SINK_RATE = 0.3, SINK_MAX_S = 5.5;
+let sinkPrev = 0;
+function sunkNow(now) {
+  // 발이 수면 - 1.75 아래 (눈까지 잠김) 이거나 너무 오래 걸리면
+  return player.pos[1] < world.seaY - 1.75 || now - fellAt > SINK_MAX_S * 1000;
+}
 function checkSea() {
+  const now = performance.now();
   if (fellAt) {
-    // 물에 빠진 뒤에는 수면 바로 아래에 떠 있게 (다시 태어날 때까지)
-    player.pos[1] = Math.max(player.pos[1], world.seaY - 1.3); player.vel[0] = player.vel[1] = player.vel[2] = 0;
-    // 방장이 못 받았으면(방장이 바뀌는 중 등) 다시 알림 → 물속에 갇히지 않게
-    if (mode === 'room' && net && !dead && performance.now() - fellSentAt > 3500) { fellSentAt = performance.now(); toHost('fell', {}); }
+    // 가라앉는 높이: 처음엔 물 위로 가슴까지, 그 뒤 초당 0.3m
+    const t = (now - fellAt) / 1000;
+    const floor = world.seaY - SINK_START - SINK_RATE * t;
+    // 물에 들어가면 빠르게 가슴까지 잠기고(초당 5m), 그 뒤 floor 를 따라 천천히. 멈춘 상태(경기 중 얼림)에서도 직접 내림
+    const dt = Math.min(0.1, (now - (sinkPrev || now)) / 1000); sinkPrev = now;
+    player.pos[1] = Math.max(floor, player.pos[1] - Math.max(SINK_RATE, (player.pos[1] - floor) * 5) * dt);
+    player.prev[1] = Math.min(player.prev[1], player.pos[1] + 0.05);
+    player.vel[0] = player.vel[2] = 0; player.vel[1] = Math.max(player.vel[1], -SINK_RATE);
+    if (dead || !sunkNow(now)) return;
+    if (mode === 'room' && net) {
+      // 방장이 못 받았으면(방장이 바뀌는 중 등) 다시 알림 → 물속에 갇히지 않게
+      if (now - fellSentAt > 3500) { fellSentAt = now; toHost('fell', {}); }
+    } else if (!fellSentAt) {
+      fellSentAt = now; hud.toast('바다에 빠졌어요');
+      setTimeout(() => { if (state === 'play' && mode === 'practice' && fellAt) respawn(); }, 600);
+    }
     return;
   }
-  if ( dead || player.pos[1] > world.deathY || player.pos[2] < world.seaZ - 0.5) return;
-  fellAt = performance.now();
+  if (dead || player.pos[1] > world.deathY || player.pos[2] < world.seaZ - 0.5) return;
+  fellAt = now; fellSentAt = 0; sinkPrev = now;
   fx.splash([player.pos[0], world.seaY, player.pos[2]]);
   audio.play('splash');
-  if (mode === 'room' && net) { fellSentAt = fellAt; toHost('fell', {}); }
-  else { hud.toast('바다에 빠졌어요'); setTimeout(() => { if (state === 'play' && mode === 'practice' && fellAt) respawn(); }, 900); }
+  // 대기실·카운트다운에서는 바로 다시 세움
+  if (mode === 'room' && net && phase() !== 'play') { fellSentAt = now; toHost('fell', {}); }
 }
 
 function playFrame(dt, now) {
@@ -1404,6 +1428,9 @@ function playFrame(dt, now) {
   camFx.roll += (-sideV / 5.5 * 0.9 * DEG * (1 - adsT * 0.7) - camFx.roll) * kf;
   camFx.sprintFov += ((player.sprinting ? 1 : 0) - camFx.sprintFov) * (1 - Math.exp(-6 * dt));
   camera.position.set(px, py + player.eye + player.stepOffset - player.landDip + bobY, pz);
+  // 눈이 물속이면 파랗게
+  const under = camera.position.y < world.seaY && camera.position.z > world.seaZ;
+  if (under !== underwater.on) { underwater.on = under; underwater.el.style.opacity = under ? '1' : '0'; }
   shake *= Math.exp(-20 * dt);
   // 조준경을 보면 조금 흔들림 (앉으면 절반)
   const scoped = !!gunDef.scope && adsT > 0.85;

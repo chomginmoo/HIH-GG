@@ -10,6 +10,8 @@ const SCALE = 0.6;
 function posesFor(ex, kind) {
   const back = (ex.max ? ex.max[2] : 0.2) * SCALE;
   const sight = (ex.sight || 0.06) * SCALE;
+  // 조준할 때 기준 높이: 가늠쇠와 총에서 가장 높은 곳(운반 손잡이·가늠자 등) 중 높은 쪽 → 총이 화면 가운데를 가리지 않음
+  const top = Math.max(ex.sight || 0.06, ex.max ? ex.max[1] : 0) * SCALE;
   if (kind === 'knife') {
     return {
       hip: { x: 0.15, y: -0.15, z: -0.27, rx: 0.35, ry: 0.35, rz: -0.25 },
@@ -28,7 +30,7 @@ function posesFor(ex, kind) {
   const pistol = kind === 'pistol';
   return {
     hip: { x: pistol ? 0.13 : 0.15, y: pistol ? -0.13 : -0.125, z: Math.min(pistol ? -0.27 : -0.24, -0.09 - back), rx: 0, ry: pistol ? 0.03 : 0.06, rz: 0 },
-    ads: { x: 0, y: -sight - 0.012, z: Math.min(pistol ? -0.25 : -0.21, -0.05 - back), rx: 0.015, ry: 0, rz: 0 },
+    ads: { x: 0, y: -top - 0.012, z: Math.min(pistol ? -0.25 : -0.21, -0.05 - back), rx: 0.015, ry: 0, rz: 0 },
     sprint: pistol
       ? { x: 0.1, y: -0.2, z: -0.25, rx: 0.55, ry: 0.15, rz: 0.1 }
       : { x: 0.1, y: -0.15, z: Math.min(-0.22, -0.08 - back), rx: -0.3, ry: 0.75, rz: 0.3 },
@@ -261,8 +263,10 @@ export class ViewModel {
     this.root.position.set(B.x + W.x, B.y + W.y, B.z + W.z);
     this.root.rotation.set(B.rx + W.rx, B.ry + W.ry, B.rz + W.rz);
     this.updateTrail(u, st.hide);
-    this.kick.position.set(0, this.kr * 0.12, this.kz * (1 - a * 0.4));
-    this.kick.rotation.set(this.kr * (1 - a * 0.6), 0, this.kroll);
+    // 반동: 화면(조준점)이 위로 튀는 것과 따로 놀지 않게, 조준할수록 총은 꺾이지 않고 뒤로만 밀림
+    const na = 1 - a;
+    this.kick.position.set(0, this.kr * 0.12 * na, this.kz * (1 - a * 0.4));
+    this.kick.rotation.set(this.kr * na, 0, this.kroll * na);
 
     if (this.flashLife > 0) { this.flashLife -= dt; if (this.flashLife <= 0) this.flash.visible = false; }
     // 실내에서는 총도 조금 어둡게
