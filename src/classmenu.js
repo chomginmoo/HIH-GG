@@ -98,7 +98,8 @@ export class ClassMenu {
     const k = killStats(def, 100);
     const head = Math.ceil(100 / (def.head * def.pellets));
     const extra = [];
-    if (def.burst) extra.push(`${def.burst.n}발 점사`);
+    if (def.pair) extra.push('두 발씩 쏘고 펌프질');
+    else if (def.burst) extra.push(`${def.burst.n}발 점사`);
     else if (def.auto) extra.push('자동');
     else if (!def.melee) extra.push('단발');
     if (def.scope) extra.push(`조준경 ${def.scope}배`);

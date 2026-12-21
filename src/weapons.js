@@ -71,8 +71,9 @@ export const WEAPONS = {
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: 'M24', body: 60, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '7.62mm 볼트식. 저격수 기본 총' }),
   SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: 'AWM', body: 100, head: 250, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '.338 대구경. 몸 한 방(100HP), 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
   SniperRifle_4: gun('SniperRifle_4', { cls: 'sniper', name: 'M110형', body: 34, head: 110, rpm: 200, mag: 10, reload: 2.6, scope: 2, adsTime: 0.15, sound: 'sniper', note: '7.62mm 반자동 지정사수 소총. 조준경 2배', recoil: { up: 1.4, kick: 1.4 } }),
-  // ── 근접전병: 산탄총 (한 발에 8알). 연발 산탄총은 누르고 있으면 계속, 소드오프는 2발 한꺼번에
-  Shotgun_4: gun('Shotgun_4', { cls: 'melee', name: '연발 산탄총', auto: true, body: 10, head: 20, pellets: 8, pelletSpread: 6.5, rpm: 210, mag: 8, reload: 2.8, falloff: 'shotgun', sound: 'shotgun', note: '누르고 있으면 계속 쏘는 산탄총. 가까이서 두 발', recoil: { up: 2.0 } }),
+  // ── 근접전병: 산탄총 (한 발에 8알). DP-12형은 두 발씩 쏘고 펌프질, 소드오프는 2발 한꺼번에 재장전
+  // DP-12형: 위아래 총열 두 개 → 두 발을 빠르게(0.18초 간격) 쏜 뒤 펌프질(0.6초)
+  Shotgun_DP: gun('Shotgun_DP', { cls: 'melee', model: 'Bullpup_3', name: 'DP-12형', body: 12, head: 24, pellets: 8, pelletSpread: 5.5, rpm: 330, pair: { pump: 0.6 }, mag: 10, reload: 3.0, falloff: 'shotgun', sound: 'shotgun', cycle: 'pump', note: '총열 두 개짜리 펌프 산탄총. 두 발 연달아 쏘고 펌프질' }),
   Shotgun_SawedOff: gun('Shotgun_SawedOff', { cls: 'melee', name: '소드오프', body: 20, head: 39, pellets: 8, pelletSpread: 9, rpm: 240, mag: 2, reload: 2.0, falloff: 'doubleBarrel', sound: 'shotgun', note: '총열 자른 2연발. 2발 연속, 7m 넘으면 약함', recoil: { up: 2.2 } }),
   // ── 보조 무기 (모든 클래스)
   Pistol_1: gun('Pistol_1', { cls: 'secondary', name: 'M1911', body: 20, head: 40, rpm: 380, mag: 9, reload: 1.6, falloff: 'pistol', sound: 'pistol', note: '.45구경. 가벼워서 들고 있으면 이동 110%' }),

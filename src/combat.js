@@ -23,6 +23,7 @@ export class Gun {
     this.drawT = 0;           // 꺼내는 중 남은 시간
     this.swingT = -1;         // 칼: 휘두른 뒤 지난 시간
     this.cycleAt = -1;
+    this.pairN = 0;           // 두 발씩 쏘는 총: 이번 짝에서 쏜 발수
   }
 
   get melee() { return !!this.def.melee; }
@@ -45,7 +46,7 @@ export class Gun {
     const d = this.def;
     if (this.melee || this.reloading || this.ammo >= d.mag || this.drawT > 0) return false;
     this.reloadT = 0;
-    this.burstLeft = 0;
+    this.burstLeft = 0; this.pairN = 0;
     this.sounds = d.reloadEach ? [] : [[0.18, 'magOut'], [0.56, 'magIn'], [0.84, d.scope || d.cls === 'secondary' ? 'slide' : 'bolt']];
     return true;
   }
@@ -131,10 +132,12 @@ export class Gun {
         this.nextFire += iv;
         this.ammo--; shots++;
         this.kick(st);
+        // 두 발 쏘면 펌프질하는 동안 못 쏨
+        if (def.pair && ++this.pairN >= 2) { this.pairN = 0; this.nextFire = now + def.pair.pump; if (this.ammo > 0) this.cycleAt = now + 0.15; }
         if (!def.auto) break;
       }
     }
-    if (shots && def.cycle && this.ammo > 0) this.cycleAt = now + 0.32;
+    if (shots && def.cycle && !def.pair && this.ammo > 0) this.cycleAt = now + 0.32;
     if (shots && this.ammo === 0) this.autoReloadAt = now + 0.3;
     return shots;
   }
