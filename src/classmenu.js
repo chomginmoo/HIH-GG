@@ -16,7 +16,7 @@ function bars(def, cls) {
     ['데미지', Math.min(1, dmg / 100), def.pellets > 1 ? `${def.body}×${def.pellets}` : `${def.body}`],
     ['연사', Math.min(1, def.rpm / 1100), `${def.rpm}/분`],
     ['탄창', def.mag ? Math.min(1, Math.sqrt(def.mag / 100)) : 0, def.mag ? `${def.mag}발` : '—'],
-    ['사거리', def.melee ? 0.03 : FALL_END[def.falloff] ?? 1, def.melee ? '2.4m' : def.falloff === 'none' ? '감소 없음' : ''],
+    ['사거리', def.melee ? 0.03 : FALL_END[def.falloff] ?? 1, def.melee ? '2.4m' : def.minRange ? `${def.minRange}m 안 0` : def.falloff === 'none' ? '감소 없음' : ''],
     ['이동', Math.min(1, spd / 1.35), `${Math.round(spd * 100)}%`],
   ];
 }

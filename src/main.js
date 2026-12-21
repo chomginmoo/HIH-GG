@@ -1543,7 +1543,7 @@ function onResult(res, d, now, agg, pellet) {
   } else if (res.kind === 'target' && res.target instanceof RemotePlayer) {
     // 쏜 사람 화면 기준으로 판정 → 호스트에게 알림. 명중 표시는 바로 (호스트가 막으면 체력만 안 줄어듦)
     const r = res.target, head = res.part === 'head';
-    const counts = phase() === 'play' && !r.protectedNow;
+    const counts = phase() === 'play' && !r.protectedNow && res.dmg > 0;
     fx.burst(res.point, [-d[0], -d[1], -d[2]], counts ? (head ? 'head' : 'hit') : 'target', counts ? (head ? 14 : 8) / (pellet ? 2 : 1) : 3);
     if (counts) {
       r.hitFx(head);
@@ -1553,6 +1553,7 @@ function onResult(res, d, now, agg, pellet) {
   } else if (res.kind === 'target') {
     const t = res.target;
     if (!t.alive) return;
+    if (res.dmg <= 0) { fx.burst(res.point, [-d[0], -d[1], -d[2]], 'target', 3); return; }
     if (t.hp === t.maxHp) ttkStart.set(t, now);
     const killed = t.damage(res.dmg);
     fx.burst(res.point, [-d[0], -d[1], -d[2]], res.part === 'head' ? 'head' : 'hit', (res.part === 'head' ? 14 : 8) / (pellet ? 2 : 1));

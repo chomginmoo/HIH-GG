@@ -207,6 +207,7 @@ export class HostMatch {
     if (++A.shotHits > def.pellets) { this.rejected.rate++; return false; }
     const head = hit.part === 'head';
     const dmg = Math.round((head ? def.head : def.body) * falloffMul(def, dist));
+    if (dmg <= 0) return true; // 데미지 없는 거리 (AWM 15m 안): 맞아도 아무 일 없음
     if (head) A.h++;
     V.hp = Math.max(0, V.hp - dmg);
     V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name;
