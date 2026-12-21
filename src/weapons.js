@@ -69,7 +69,7 @@ export const WEAPONS = {
   Bazooka: gun('Bazooka', { cls: 'heavy', name: '바주카포', body: 160, head: 160, rpm: 60, mag: 1, reload: 3.0, falloff: 'none', sound: 'rocket', maxHits: 8, rocket: { speed: 42, radius: 8, kill: 1.5, direct: 160, max: 90, min: 15, life: 5 }, note: '직격·1.5m 안 폭발은 한 방, 폭발 8m (나도 다침)', recoil: { up: 5, upVar: 0.8, side: 1.2, recover: 5, kick: 3 }, spread: { hip: 0.6, ads: 0.1, move: 0.6, air: 1.0 } }),
   // ── 저격수: 저격총 (오른쪽 클릭 = 조준경)
   SniperRifle_1: gun('SniperRifle_1', { cls: 'sniper', name: 'M24', body: 60, head: 200, rpm: 45, mag: 5, reload: 3.0, scope: 4, adsTime: 0.18, sound: 'sniper', cycle: 'bolt', note: '7.62mm 볼트식. 저격수 기본 총' }),
-  SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: 'AWM', body: 100, head: 250, minRange: 15, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '.338 대구경. 몸 한 방(100HP), 15m 안은 데미지 없음, 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
+  SniperRifle_3: gun('SniperRifle_3', { cls: 'sniper', name: 'AWM', body: 100, head: 250, minRange: 20, rpm: 35, mag: 5, reload: 3.6, scope: 4, adsTime: 0.22, speedMul: 0.9, sound: 'sniper', cycle: 'bolt', note: '.338 대구경. 몸 한 방(100HP), 20m 안은 데미지 없음, 이동 90%', recoil: { up: 3.4, kick: 2.8 } }),
   SniperRifle_4: gun('SniperRifle_4', { cls: 'sniper', name: 'M110형', body: 34, head: 110, rpm: 200, mag: 10, reload: 2.6, scope: 2, adsTime: 0.15, sound: 'sniper', note: '7.62mm 반자동 지정사수 소총. 조준경 2배', recoil: { up: 1.4, kick: 1.4 } }),
   // ── 근접전병: 산탄총 (한 발에 8알). DP-12형은 두 발씩 쏘고 펌프질, 소드오프는 2발 한꺼번에 재장전
   // DP-12형: 위아래 총열 두 개 → 두 발을 빠르게(0.18초 간격) 쏜 뒤 펌프질(0.6초)
