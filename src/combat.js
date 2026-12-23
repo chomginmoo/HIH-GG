@@ -6,6 +6,7 @@ import { hitTargets } from './targets.js';
 const DEG = Math.PI / 180;
 
 export class Gun {
+  static instantReload = false; // 역전 버프 (main.js 가 켬)
   constructor(def) {
     this.def = def;
     this.ammo = def.mag;
@@ -45,6 +46,8 @@ export class Gun {
   startReload() {
     const d = this.def;
     if (this.melee || this.reloading || this.ammo >= d.mag || this.drawT > 0) return false;
+    // 역전 버프: 장전 시간 없이 바로 가득 (볼트·펌프질은 그대로)
+    if (Gun.instantReload && !d.reloadEach) { this.ammo = d.mag; this.burstLeft = 0; this.pairN = 0; this.autoReloadAt = -1; Gun.onInstant && Gun.onInstant(); return true; }
     this.reloadT = 0;
     this.burstLeft = 0; this.pairN = 0;
     this.sounds = d.reloadEach ? [] : [[0.18, 'magOut'], [0.56, 'magIn'], [0.84, d.scope || d.cls === 'secondary' ? 'slide' : 'bolt']];

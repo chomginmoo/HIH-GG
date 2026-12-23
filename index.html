@@ -35,6 +35,7 @@
   <div id="killfeed"></div>
   <div id="chat"><div id="chatLog"></div><div id="chatBox" class="hidden"><small id="chatMode">전체</small><input id="chatInput" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Enter 보내기 · Esc 취소"></div></div>
   <div id="bl">
+    <div id="buffTag" class="hidden">역전 버프 · 받는 피해 -25% · 장전 즉시</div>
     <div id="className">돌격병</div>
     <div class="hpRow"><div id="hpNum">100</div><div class="hpBar"><div id="hpFill"></div></div></div>
   </div>
@@ -69,7 +70,7 @@
   </div>
   <div id="board" class="hidden">
     <h3>방 <span id="bdCode"></span> <small id="bdCount"></small></h3>
-    <table><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>머리</th><th>핑</th></tr></thead><tbody id="bdRows"></tbody></table>
+    <table><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>도움</th><th>머리</th><th>핑</th></tr></thead><tbody id="bdRows"></tbody></table>
     <p class="dim" id="bdNote">Tab을 떼면 닫힙니다</p>
   </div>
 </div>
@@ -219,7 +220,7 @@
     <h2 id="resTitle">경기 끝</h2>
     <p id="resReason" class="dim"></p>
     <p id="resTeams" class="resTeams hidden"></p>
-    <table class="lbTable resTable"><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>머리</th></tr></thead><tbody id="resRows"></tbody></table>
+    <table class="lbTable resTable"><thead><tr><th>#</th><th>이름</th><th>킬</th><th>데스</th><th>도움</th><th>머리</th></tr></thead><tbody id="resRows"></tbody></table>
     <div class="awards" id="resAwards"></div>
     <p id="resBack" class="dim"></p>
   </div>

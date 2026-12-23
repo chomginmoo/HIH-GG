@@ -316,11 +316,23 @@ const classMenu = new ClassMenu((chosen) => {
     else if (!locked) { paused = true; show('pause', true); }
   }
 });
+// 역전 버프 (방장이 정함: 데스 1 이상, (킬+도움)/데스 ≤ 0.45): 받는 피해 -25%, 장전 즉시, 경기 중 클래스 바로 변경
+let buffOn = false;
+Gun.onInstant = () => audio.play('magIn');
+function myBuff() { const r = mode === 'room' && rowOf(me()); return !!(r && r[9]); }
+function updateBuff() {
+  const on = myBuff() && phase() === 'play';
+  Gun.instantReload = on;
+  if (on === buffOn) return;
+  buffOn = on;
+  $('buffTag').classList.toggle('hidden', !on);
+  if (on) hud.toast('역전 버프! 받는 피해 -25% · 장전 즉시 · 클래스 바로 변경 (B)', 3500);
+}
 function openClassMenu() {
   if (state === 'play' && document.pointerLockElement) document.exitPointerLock();
   show('pause', false); show('lobby', false);
   const inMatch = state === 'play' && mode === 'room' && (phase() === 'play' || phase() === 'countdown');
-  classMenu.open(wantLo, inMatch ? '경기 중에는 다음 부활 때 바뀌어요' : '');
+  classMenu.open(wantLo, inMatch ? (myBuff() && !dead ? '역전 버프: 지금 바로 바뀌어요' : '경기 중에는 다음 부활 때 바뀌어요') : '');
 }
 // 고른 장비 적용: 연습장·메뉴는 바로, 방에서는 호스트에게 알림 (대기실은 바로, 경기 중은 다음 부활)
 function onLoadoutChosen() {
@@ -332,7 +344,7 @@ function onLoadoutChosen() {
   if (!net) return;
   net.sendHello({ lo: wantLo });
   if (isHost && host) host.setLoadout(net.selfId, wantLo);
-  if (phase() === 'play' || phase() === 'countdown') hud.toast(`다음 부활 때 ${CLASSES[wantLo.c].name}(으)로 바뀌어요`, 2500);
+  if ((phase() === 'play' || phase() === 'countdown') && !(myBuff() && !dead)) hud.toast(`다음 부활 때 ${CLASSES[wantLo.c].name}(으)로 바뀌어요`, 2500);
 }
 
 function startGame(m) {
@@ -373,6 +385,7 @@ function startGame(m) {
 
 function toMenu() {
   leaveRoom();
+  buffOn = false; Gun.instantReload = false; $('buffTag').classList.add('hidden');
   for (const t of targets) t.root.visible = true;
   state = 'menu'; paused = false;
   show('pause', false); show('lockPrompt', false); hud.show(false);
@@ -716,7 +729,7 @@ function cleanMatch(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return null;
   const c = d.cfg && typeof d.cfg === 'object' ? d.cfg : {};
   const list = d.list.filter((r) => Array.isArray(r) && okId(r[0])).slice(0, MAX_PLAYERS)
-    .map((r) => [r[0], String(r[1] ?? '').slice(0, 10), int(r[2]), int(r[3]), int(r[4]), r[5] ? 1 : 0, r[6] ? 1 : 0, r[7] === 1 ? 1 : 0]);
+    .map((r) => [r[0], String(r[1] ?? '').slice(0, 10), int(r[2]), int(r[3]), int(r[4]), r[5] ? 1 : 0, r[6] ? 1 : 0, r[7] === 1 ? 1 : 0, int(r[8]), r[9] === 1 ? 1 : 0]);
   const ts = (v) => (Array.isArray(v) ? [int(v[0]), int(v[1])] : [0, 0]);
   const r = d.res && typeof d.res === 'object' ? d.res : null;
   return {
@@ -738,6 +751,7 @@ function applyGame(t, d) {
     d = cleanMatch(d); if (!d) return;
     match = d; matchAt = performance.now();
     if (prev !== d.ph) onPhase(prev, d.ph);
+    updateBuff();
     renderLobby();
     if (d.ph === 'result') renderResult();
   } else if (t === 'lo') {
@@ -776,7 +790,7 @@ function applyGame(t, d) {
     }
     const mine = !!d.k && d.k === me();
     if (!d.k) hud.killfeed(nickOf(d.v), '바다에 빠짐', '', false, victim, teamOf(d.v));
-    else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
+    else hud.killfeed(nickOf(d.k), d.f ? '바다로 떨어뜨림' : d.sb ? '자폭 유도' : d.w, nickOf(d.v), !!d.h, mine || victim, teamOf(d.k), teamOf(d.v));
     if (mine) {
       hud.hitmarker('kill'); audio.play('kill');
       const n = myMultiKill();
@@ -890,6 +904,7 @@ function die(killer, weapon, fell = false, self = false, info = null) {
   if (self) $('deathBy').innerHTML = `내 <em>${escapeHtml(weapon || '')}</em>에 맞았어요`;
   else if (!killer) $('deathBy').textContent = '바다에 빠졌어요';
   else if (fell) $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 맞고 바다에 빠짐`;
+  else if (info && info.sb) $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 맞은 뒤 내 바주카포에 맞음 (처치는 ${escapeHtml(deathBy.nick)}님)`;
   else $('deathBy').innerHTML = `<em>${escapeHtml(deathBy.nick)}</em>님에게 처치됨 <small>(${escapeHtml(weapon || '')})</small>`;
   $('death').classList.remove('hidden');
 }
@@ -961,7 +976,7 @@ function renderLobby() {
   if (!net || mode !== 'room') return;
   $('lbCode').textContent = net.code;
   const pings = new Map(net.list().map((p) => [p.id, p.ping]));
-  const rows = match ? match.list.slice() : [[me(), nick, 0, 0, 0, 1, 0, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0, 0])];
+  const rows = match ? match.list.slice() : [[me(), nick, 0, 0, 0, 1, 0, 0, 0, 0], ...net.list().map((p) => [p.id, p.nick, 0, 0, 0, 1, 0, 0, 0, 0])];
   const tdm = !!match && match.cfg.mode === 'tdm';
   if (tdm) rows.sort((a, b) => a[7] - b[7]);
   // 참가자 카드: 개인전은 8칸, 팀전은 팀마다 4칸. 빈 칸을 누르면 초대 링크 복사
@@ -1043,7 +1058,7 @@ function renderResult() {
   $('resTeams').classList.toggle('hidden', !tdm);
   $('resTitle').className = win ? 'win' : '';
   $('resReason').textContent = res.reason || `${tdm ? '팀 ' : ''}${match.cfg.target}킬 먼저 달성`;
-  $('resRows').innerHTML = list.map((r, i) => `<tr class="${r[0] === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:#${SKINS[skinOf(r[0]) % SKINS.length].shirt.toString(16).padStart(6, '0')}"></i><span class="${tdm ? 't' + r[7] : ''}">${escapeHtml(r[1])}</span></td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+  $('resRows').innerHTML = list.map((r, i) => `<tr class="${r[0] === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:#${SKINS[skinOf(r[0]) % SKINS.length].shirt.toString(16).padStart(6, '0')}"></i><span class="${tdm ? 't' + r[7] : ''}">${escapeHtml(r[1])}</span></td><td>${r[2]}</td><td>${r[3]}</td><td>${r[8]}</td><td>${r[4]}</td></tr>`).join('');
   const aw = (label, v, unit) => `<div><small>${label}</small><b>${v && v[1] > 0 ? escapeHtml(nickOf(v[0])) : '—'}</b><span>${v && v[1] > 0 ? v[1] + unit : ''}</span></div>`;
   $('resAwards').innerHTML = aw('MVP (최다 킬)', res.mvp, '킬') + aw('머리 명중왕', res.head, '번') + aw('최장 연속 처치', res.streak, '연속');
 }
@@ -1167,14 +1182,14 @@ function updateBoard(on) {
     let head = '';
     if (tdm && r[7] !== lastTeam) {
       lastTeam = r[7]; rank = 0;
-      head = `<tr class="teamHead t${r[7]}"><td colspan="6">${TEAM_NAME[r[7]]} 팀 · ${(match.ts || [0, 0])[r[7]]}킬</td></tr>`;
+      head = `<tr class="teamHead t${r[7]}"><td colspan="7">${TEAM_NAME[r[7]]} 팀 · ${(match.ts || [0, 0])[r[7]]}킬</td></tr>`;
     }
     const i = rank++;
-    const [id, n, k, d, h] = r;
+    const [id, n, k, d, h, , , , as, bf] = r;
     const c = '#' + SKINS[skinOf(id) % SKINS.length].shirt.toString(16).padStart(6, '0');
     const pg = pings.get(id);
     const ping = id === me() ? '<td>나</td>' : pg ? `<td class="${pingColor(pg)}">${pg}</td>` : '<td>…</td>';
-    return `${head}<tr class="${id === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${c}"></i>${escapeHtml(n)}${id === hostId ? ' <small>방장</small>' : ''}</td><td>${k}</td><td>${d}</td><td>${h}</td>${ping}</tr>`;
+    return `${head}<tr class="${id === me() ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${c}"></i>${escapeHtml(n)}${id === hostId ? ' <small>방장</small>' : ''}${bf ? ' <small class="buffMini">버프</small>' : ''}</td><td>${k}</td><td>${d}</td><td>${as}</td><td>${h}</td>${ping}</tr>`;
   }).join('');
   if (tb._html !== html) { tb._html = html; tb.innerHTML = html; }
 }

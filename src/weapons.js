@@ -60,7 +60,7 @@ export const WEAPONS = {
   AssaultRifle2_3: gun('AssaultRifle2_3', { cls: 'assault', name: 'M16A4', body: 17, head: 34, rpm: 900, burst: { n: 3, gap: 0.33 }, mag: 30, reload: 2.1, falloff: 'longRifle', note: '5.56mm 3발 점사. 긴 총열이라 멀리서도 셈', recoil: { up: 0.3 } }),
   // ── 돌파병: 기관단총
   SubmachineGun_5: gun('SubmachineGun_5', { cls: 'breacher', name: 'MP5형', body: 15, head: 30, rpm: 900, auto: true, mag: 30, reload: 1.9, falloff: 'smg', sound: 'smg', note: '9mm 기관단총. 돌파병 기본 총' }),
-  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '스콜피온형', body: 15, head: 30, rpm: 1100, auto: true, mag: 30, reload: 1.4, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '작은 탄 기관권총. 이동 120%, 25m부터 약해짐', spread: { hip: 1.25, ads: 0.35 } }),
+  SubmachineGun_4: gun('SubmachineGun_4', { cls: 'breacher', name: '스콜피온형', body: 14, head: 28, rpm: 1100, auto: true, mag: 30, reload: 1.4, falloff: 'smgShort', speedMul: 1.2 / 1.1, sound: 'smg', note: '작은 탄 기관권총. 이동 120%, 25m부터 약해짐', spread: { hip: 1.25, ads: 0.35 } }),
   // ── 중화기병: 기관총 (모델: Ultimate Low Poly Guns 의 M249·PKM, CC-BY 4.0 TastyTony·Pichuliru)
   //    키 이름(Bullpup_1·3)은 저장된 장비·통신과 맞추려고 그대로 둠
   Bullpup_1: gun('Bullpup_1', { cls: 'heavy', model: 'M249', name: 'M249', body: 18, head: 36, rpm: 800, auto: true, mag: 100, reload: 4.5, falloff: 'rifle', sound: 'heavy', note: '5.56mm 100발. 중화기병 기본 총' }),

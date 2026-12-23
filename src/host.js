@@ -15,7 +15,9 @@ export const DEFAULTS = { ffa: { target: 25, time: 8 }, tdm: { target: 50, time:
 export const TEAM_MAX = 4;        // 팀전은 4대 4까지
 export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1킬 하는 팀 승
 export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
-export const FALL_CREDIT_MS = 8000; // 맞고 8초 안에 바다에 빠지면 때린 사람의 킬 (가라앉는 최대 5.5초 포함)
+// 자폭·바다에 빠짐: 이번 목숨에서 마지막으로 때린 사람의 킬 (시간 제한 없음). 때린 사람이 없으면 팀전에서는 상대 팀 점수
+export const BUFF_KDA = 0.45;       // (킬+도움)/데스 가 이 이하면 역전 버프 (데스 1 이상일 때)
+export const BUFF_DMG = 0.75;       // 역전 버프: 받는 데미지 25% 감소
 export const REGEN_DELAY_MS = 6000; // 6초 동안 쏘지도 맞지도 않으면
 export const REGEN_PER_S = 8;       // 초당 8씩 회복
 
@@ -43,7 +45,7 @@ export class HostMatch {
     if (this.players.size >= MAX_IN_ROOM) return null; // 8명까지 (중계로 들어온 사람도 포함)
     const lo = cleanLoadout(loadout);
     const maxHp = CLASSES[lo.c].hp;
-    p = { id, nick, lo, team: this.smallerTeam(), nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, h: 0, streak: 0, best: 0, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
+    p = { id, nick, lo, team: this.smallerTeam(), nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, a: 0, h: 0, streak: 0, best: 0, buff: false, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
     this.players.set(id, p);
     // 경기 중에 들어오면 바로 부활해서 참여
     if (this.phase === 'play' || this.phase === 'countdown') this.spawn(p, this.phase === 'play');
@@ -57,15 +59,28 @@ export class HostMatch {
     this.broadcast();
   }
 
-  // 클래스·무기 바꾸기. 대기실·결과 화면에서는 바로, 경기 중에는 다음 부활 때 적용
+  // 클래스·무기 바꾸기. 대기실·결과 화면에서는 바로, 경기 중에는 다음 부활 때 적용.
+  // 역전 버프가 있으면 경기 중에도 바로 (체력은 비율 그대로)
   setLoadout(id, loadout) {
     const p = this.players.get(id);
     if (!p) return;
     const lo = cleanLoadout(loadout);
-    if (this.phase === 'play' || this.phase === 'countdown') { p.nextLo = lo; return; }
+    const inMatch = this.phase === 'play' || this.phase === 'countdown';
+    if (inMatch && !(p.buff && p.alive)) { p.nextLo = lo; return; }
+    const ratio = p.maxHp ? p.hp / p.maxHp : 1;
     this.applyLoadout(p, lo);
-    if (p.alive) p.hp = p.maxHp;
+    if (p.alive) p.hp = inMatch ? Math.max(1, Math.round(p.maxHp * ratio)) : p.maxHp;
     this.io.send('lo', { v: p.id, lo, mh: p.maxHp, hp: p.hp });
+  }
+  // 역전 버프: 데스 1 이상이고 (킬+도움)/데스 ≤ 0.45
+  updateBuff(p) { p.buff = p.d >= 1 && (p.k + p.a) / p.d <= BUFF_KDA; }
+  // 받는 데미지 (버프면 25% 감소, 최소 1)
+  taken(V, dmg) { return V.buff ? Math.max(1, Math.round(dmg * BUFF_DMG)) : dmg; }
+  // 때린 기록 (도움 계산·마지막 공격자)
+  noteHit(A, V, def) {
+    if (A === V) return;
+    V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name;
+    (V.hitters ||= new Set()).add(A.id);
   }
   applyLoadout(p, lo) {
     p.lo = lo; p.nextLo = null;
@@ -128,7 +143,7 @@ export class HostMatch {
     this.overtime = false;
     const used = [];
     for (const p of this.players.values()) {
-      Object.assign(p, { k: 0, d: 0, h: 0, streak: 0, best: 0, lastShot: -1, lastShotT: -1e9 });
+      Object.assign(p, { k: 0, d: 0, a: 0, h: 0, streak: 0, best: 0, buff: false, lastShot: -1, lastShotT: -1e9 });
       this.spawn(p, false, used);
     }
     this.broadcast(true);
@@ -174,7 +189,7 @@ export class HostMatch {
     const idx = this.pickSpawn(p.id, used);
     if (used) used.push({ i: idx, team: p.team });
     if (p.nextLo) this.applyLoadout(p, p.nextLo);
-    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null; p.spawnedAt = this.now();
+    p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null; p.hitters = new Set(); p.spawnedAt = this.now();
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
     this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0, mh: p.maxHp, lo: p.lo });
   }
@@ -206,11 +221,12 @@ export class HostMatch {
     // 산탄: 한 발에 맞을 수 있는 알 수는 pellets 까지
     if (++A.shotHits > def.pellets) { this.rejected.rate++; return false; }
     const head = hit.part === 'head';
-    const dmg = Math.round((head ? def.head : def.body) * falloffMul(def, dist));
-    if (dmg <= 0) return true; // 데미지 없는 거리 (AWM 15m 안): 맞아도 아무 일 없음
+    const raw = Math.round((head ? def.head : def.body) * falloffMul(def, dist));
+    if (raw <= 0) return true; // 데미지 없는 거리 (AWM 20m 안): 맞아도 아무 일 없음
+    const dmg = this.taken(V, raw);
     if (head) A.h++;
     V.hp = Math.max(0, V.hp - dmg);
-    V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name;
+    this.noteHit(A, V, def);
     this.io.send('hp', { v: V.id, hp: V.hp, a: A.id, d: dmg, h: head ? 1 : 0 });
     if (V.hp <= 0) this.kill(A, V, def, head);
     return true;
@@ -240,43 +256,57 @@ export class HostMatch {
     }
     if (rk.ids.has(V.id) || rk.ids.size >= (def.maxHits || 8)) { this.rejected.rate++; return false; }
     rk.ids.add(V.id);
-    const dmg = splashDamage(R, r, direct);
+    const dmg = this.taken(V, splashDamage(R, r, direct));
     V.hp = Math.max(0, V.hp - dmg);
-    if (V !== A) { V.lastHitBy = A.id; V.lastHitAt = this.now(); V.lastHitW = def.name; }
+    this.noteHit(A, V, def);
     this.io.send('hp', { v: V.id, hp: V.hp, a: A.id, d: dmg, h: direct ? 1 : 0 });
     if (V.hp <= 0) this.kill(A, V, def, false);
     return true;
   }
 
   kill(A, V, def, head, fell = false) {
-    if (A === V) {
-      // 자폭: 데스만 1, 킬·연속 처치는 없음
-      V.alive = false; V.d++; V.streak = 0; V.hp = 0;
-      V.respawnAt = this.now() + RESPAWN_MS;
-      this.io.send('kill', { k: A.id, v: V.id, w: def.name, h: 0, s: 0, self: 1 });
-      this.broadcast(true);
-      return;
-    }
+    if (A === V) { this.selfDeath(V, { self: 1, w: def.name }); return; }
     V.alive = false; V.d++; V.streak = 0; V.hp = 0;
     V.respawnAt = this.now() + RESPAWN_MS;
     A.k++; A.streak++; A.best = Math.max(A.best, A.streak);
+    // 도움: 이번 목숨에서 때린 사람 중 처치한 사람 말고 (나간 사람 빼고)
+    for (const id of V.hitters || []) { const q = this.players.get(id); if (q && q !== A && q !== V) { q.a++; this.updateBuff(q); } }
+    this.updateBuff(A); this.updateBuff(V);
     // ah·am: 처치한 사람의 남은 체력 (처치 화면에 보여 줌)
     const msg = { k: A.id, v: V.id, w: def.name, h: head ? 1 : 0, s: A.streak, ah: A.hp, am: A.maxHp };
     if (fell) msg.f = 1;
+    if (fell === 'self') { delete msg.f; msg.sb = 1; }
     this.io.send('kill', msg);
-    if (this.tdm) {
-      this.teamK[A.team]++;
-      this.broadcast(true);
-      if (this.overtime) this.finish('연장전 첫 킬');
-      else if (this.teamK[A.team] >= this.cfg.target) this.finish();
-      return;
-    }
+    if (this.tdm) { this.teamPoint(A.team); return; }
     this.broadcast(true);
     if (A.k >= this.cfg.target) this.finish();
   }
 
-  // 바다에 떨어짐: 죽은 것으로 치고 데스 1. 맞은 지 3초 안이면 때린 사람의 킬.
-  // 대기실에서는 점수 없이 다시 부활만 한다
+  teamPoint(team) {
+    this.teamK[team]++;
+    this.broadcast(true);
+    if (this.overtime) this.finish('연장전 첫 킬');
+    else if (this.teamK[team] >= this.cfg.target) this.finish();
+  }
+
+  // 스스로 죽음 (자폭·바다): 이번 목숨에서 마지막으로 때린 사람이 있으면 그 사람의 킬.
+  // 없으면 데스만 1, 팀전이면 상대 팀 점수 +1
+  selfDeath(V, how) {
+    const L = V.lastHitBy && this.players.get(V.lastHitBy);
+    if (L && L !== V && !this.ally(L, V)) {
+      this.kill(L, V, { name: V.lastHitW || '' }, false, how.self ? 'self' : true);
+      return;
+    }
+    V.alive = false; V.d++; V.streak = 0; V.hp = 0;
+    V.respawnAt = this.now() + RESPAWN_MS;
+    this.updateBuff(V);
+    const tp = this.tdm ? 1 - V.team : -1;
+    this.io.send('kill', how.self ? { k: V.id, v: V.id, w: how.w, h: 0, s: 0, self: 1, tp } : { k: null, v: V.id, w: '', h: 0, s: 0, f: 1, tp });
+    if (tp >= 0) { this.teamPoint(tp); return; }
+    this.broadcast(true);
+  }
+
+  // 바다에 떨어짐: 죽은 것으로 치고 데스 1 (selfDeath). 대기실에서는 점수 없이 다시 부활만 한다
   onFell(id) {
     const V = this.players.get(id);
     if (!V) return false;
@@ -285,15 +315,7 @@ export class HostMatch {
     // 대기실·카운트다운·결과 화면에서는 죽음으로 치지 않고 바로 다시 세움
     if (this.phase !== 'play') { this.spawn(V, false); return true; }
     if (!V.alive) return false;
-    const A = V.lastHitBy && this.players.get(V.lastHitBy);
-    if (A && A !== V && this.now() - V.lastHitAt <= FALL_CREDIT_MS) {
-      this.kill(A, V, { name: V.lastHitW || '' }, false, true);
-      return true;
-    }
-    V.alive = false; V.d++; V.streak = 0; V.hp = 0;
-    V.respawnAt = this.now() + RESPAWN_MS;
-    this.io.send('kill', { k: null, v: V.id, w: '', h: 0, s: 0, f: 1 });
-    this.broadcast(true);
+    this.selfDeath(V, { fell: 1 });
     return true;
   }
 
@@ -376,7 +398,7 @@ export class HostMatch {
       cfg: this.cfg,
       ts: this.teamK,
       ot: this.overtime ? 1 : 0,
-      list: [...this.players.values()].map((p) => [p.id, p.nick, p.k, p.d, p.h, p.alive ? 1 : 0, p.ready ? 1 : 0, p.team]),
+      list: [...this.players.values()].map((p) => [p.id, p.nick, p.k, p.d, p.h, p.alive ? 1 : 0, p.ready ? 1 : 0, p.team, p.a, p.buff ? 1 : 0]),
       res: this.result,
     });
   }

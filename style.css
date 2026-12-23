@@ -93,6 +93,9 @@ kbd { white-space: nowrap; font: inherit; font-size: 12px; font-weight: 700; pad
 @keyframes kfIn { from { transform: translateX(20px); opacity: 0; } }
 #bl { position: absolute; left: 18px; bottom: 18px; }
 #className { font-size: 13px; font-weight: 700; color: #dde6f1; margin-bottom: 4px; }
+#buffTag { display: inline-block; margin-bottom: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #3a2400; background: linear-gradient(180deg, #ffe27a, #ffc400); text-shadow: none; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+#buffTag.hidden { display: none; }
+.buffMini { color: #ffd84d; }
 .hpRow { display: flex; align-items: center; gap: 10px; }
 #hpNum { font-size: 38px; font-weight: 900; min-width: 70px; font-variant-numeric: tabular-nums; }
 .hpBar { width: 220px; height: 12px; background: rgba(0, 0, 0, 0.45); border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
