@@ -316,7 +316,7 @@ const classMenu = new ClassMenu((chosen) => {
     else if (!locked) { paused = true; show('pause', true); }
   }
 });
-// 역전 버프 (방장이 정함: 데스 1 이상, (킬+도움)/데스 ≤ 0.45): 받는 피해 -25%, 장전 즉시, 경기 중 클래스 바로 변경
+// 역전 버프 (방장이 정함: 이번 경기 데스 5↑ & (킬+도움)/데스 ≤ 0.45, 또는 저장된 전적 데스 5↑ & 킬/데스 ≤ 0.45): 받는 피해 -25%, 장전 즉시, 경기 중 클래스 바로 변경
 let buffOn = false;
 Gun.onInstant = () => audio.play('magIn');
 function myBuff() { const r = mode === 'room' && rowOf(me()); return !!(r && r[9]); }
@@ -444,7 +444,7 @@ function makeNet() {
     onPeer: (id, hello) => {
       // 방이 가득 찼으면(나 포함 9번째) 방장이 "가득 찼다"고 알려 내보냄. 다른 사람 화면에도 띄우지 않음
       if (isHost && host) {
-        if (!host.addPlayer(id, hello.nick, hello.lo)) { net.sendGame('full', {}, id); return; }
+        if (!host.addPlayer(id, hello.nick, hello.lo, hello.rk)) { net.sendGame('full', {}, id); return; }
         peerLo.set(id, JSON.stringify(hello.lo));
       } else if (net.list().length >= MAX_PLAYERS) return;
       addRemote(id, hello);
@@ -464,6 +464,7 @@ function makeNet() {
         host.setNick(id, hello.nick);
         const l = JSON.stringify(hello.lo);
         if (peerLo.get(id) !== l) { peerLo.set(id, l); host.setLoadout(id, hello.lo); }
+        if (hello.rk) host.setCareer(id, hello.rk);
       }
       pickSkin();
     },
@@ -528,7 +529,7 @@ async function createRoom() {
   mySkin = 0;
   isHost = true;
   try {
-    await net.join(code, { nick, skin: mySkin, gun: wantLo.p, lo: wantLo, host: true });
+    await net.join(code, { nick, skin: mySkin, gun: wantLo.p, lo: wantLo, rk: careerOf(), host: true });
   } catch (e) {
     console.error(e);
     netFail('접속 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
@@ -551,8 +552,8 @@ function startHosting() {
     posOf: (id) => (id === net.selfId ? player.pos : remotes.get(id) ? remotes.get(id).pos.toArray() : null),
     send: hostSend,
   });
-  host.addPlayer(net.selfId, nick, wantLo);
-  for (const p of net.list()) { host.addPlayer(p.id, p.nick, p.lo); peerLo.set(p.id, JSON.stringify(p.lo)); }
+  host.addPlayer(net.selfId, nick, wantLo, careerOf());
+  for (const p of net.list()) { host.addPlayer(p.id, p.nick, p.lo, p.rk); peerLo.set(p.id, JSON.stringify(p.lo)); }
 }
 
 // ── 방장 정하기
@@ -640,7 +641,7 @@ async function joinRoom(code) {
   }, 500);
   try {
     applyLoadout(wantLo);
-    await net.join(code, { nick, skin: mySkin, gun: wantLo.p, lo: wantLo });
+    await net.join(code, { nick, skin: mySkin, gun: wantLo.p, lo: wantLo, rk: careerOf() });
   } catch (e) {
     console.error(e);
     netFail('접속 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
@@ -837,6 +838,14 @@ function recKill(d, multi) {
   saveRecords(rec);
 }
 function recDeath() { rec.deaths++; saveRecords(rec); }
+// 저장된 전적 [킬, 데스] → 방장에게 (역전 버프 판단). 방에 들어갈 때와 경기가 끝날 때 보냄
+const careerOf = () => [rec.kills | 0, rec.deaths | 0];
+function sendCareer() {
+  if (!net) return;
+  const c = careerOf();
+  if (isHost && host) host.setCareer(net.selfId, c);
+  net.sendHello({ rk: c });
+}
 let recSaveAt = 0;
 function recTick(dt) {
   if (mode !== 'room' || phase() !== 'play') return;
@@ -951,6 +960,7 @@ function onPhase(prev, ph) {
     if (!locked && !BF.bot) show('lockPrompt', true);
   } else if (ph === 'result') {
     cd.classList.add('hidden');
+    setTimeout(sendCareer, 500); // 이번 경기까지 더한 전적
     $('death').classList.add('hidden');
     show('pause', false); show('lockPrompt', false);
     show('result', true);

@@ -16,7 +16,8 @@ export const TEAM_MAX = 4;        // 팀전은 4대 4까지
 export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1킬 하는 팀 승
 export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
 // 자폭·바다에 빠짐: 이번 목숨에서 마지막으로 때린 사람의 킬 (시간 제한 없음). 때린 사람이 없으면 팀전에서는 상대 팀 점수
-export const BUFF_KDA = 0.45;       // (킬+도움)/데스 가 이 이하면 역전 버프 (데스 1 이상일 때)
+export const BUFF_KDA = 0.45;       // 이 이하면 역전 버프
+export const BUFF_MIN_D = 5;        // 이번 경기 데스 5 이상, 또는 저장된 전적 데스 5 이상일 때부터 따짐
 export const BUFF_DMG = 0.75;       // 역전 버프: 받는 데미지 25% 감소
 export const REGEN_DELAY_MS = 6000; // 6초 동안 쏘지도 맞지도 않으면
 export const REGEN_PER_S = 8;       // 초당 8씩 회복
@@ -39,14 +40,15 @@ export class HostMatch {
 
   now() { return this.io.now(); }
 
-  addPlayer(id, nick, loadout) {
+  addPlayer(id, nick, loadout, career) {
     let p = this.players.get(id);
-    if (p) { p.nick = nick; return p; }
+    if (p) { p.nick = nick; if (career) this.setCareer(id, career); return p; }
     if (this.players.size >= MAX_IN_ROOM) return null; // 8명까지 (중계로 들어온 사람도 포함)
     const lo = cleanLoadout(loadout);
     const maxHp = CLASSES[lo.c].hp;
     p = { id, nick, lo, team: this.smallerTeam(), nextLo: null, shotHits: 0, maxHp, hp: maxHp, alive: true, k: 0, d: 0, a: 0, h: 0, streak: 0, best: 0, buff: false, ready: false, protectUntil: 0, respawnAt: 0, lastShot: -1, lastShotT: -1e9, joined: this.now() };
     this.players.set(id, p);
+    this.setCareer(id, career, false);
     // 경기 중에 들어오면 바로 부활해서 참여
     if (this.phase === 'play' || this.phase === 'countdown') this.spawn(p, this.phase === 'play');
     this.broadcast();
@@ -72,8 +74,22 @@ export class HostMatch {
     if (p.alive) p.hp = inMatch ? Math.max(1, Math.round(p.maxHp * ratio)) : p.maxHp;
     this.io.send('lo', { v: p.id, lo, mh: p.maxHp, hp: p.hp });
   }
-  // 역전 버프: 데스 1 이상이고 (킬+도움)/데스 ≤ 0.45
-  updateBuff(p) { p.buff = p.d >= 1 && (p.k + p.a) / p.d <= BUFF_KDA; }
+  // 저장된 내 전적 [킬, 데스] (각자 브라우저에 있음, 방에 들어올 때·경기 끝날 때 받음)
+  setCareer(id, c, notify = true) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const n = (v) => (Number.isFinite(v) && v >= 0 ? Math.min(1e7, Math.floor(v)) : 0);
+    p.ck = Array.isArray(c) ? n(c[0]) : 0; p.cd = Array.isArray(c) ? n(c[1]) : 0;
+    const was = p.buff;
+    this.updateBuff(p);
+    if (notify && was !== p.buff) this.broadcast();
+  }
+  // 역전 버프: ① 이번 경기 데스 5 이상이고 (킬+도움)/데스 ≤ 0.45, 또는 ② 저장된 전적 데스 5 이상이고 킬/데스 ≤ 0.45
+  updateBuff(p) {
+    const now = p.d >= BUFF_MIN_D && (p.k + p.a) / p.d <= BUFF_KDA;
+    const career = (p.cd || 0) >= BUFF_MIN_D && (p.ck || 0) / p.cd <= BUFF_KDA;
+    p.buff = now || career;
+  }
   // 받는 데미지 (버프면 25% 감소, 최소 1)
   taken(V, dmg) { return V.buff ? Math.max(1, Math.round(dmg * BUFF_DMG)) : dmg; }
   // 때린 기록 (도움 계산·마지막 공격자)
@@ -144,6 +160,7 @@ export class HostMatch {
     const used = [];
     for (const p of this.players.values()) {
       Object.assign(p, { k: 0, d: 0, a: 0, h: 0, streak: 0, best: 0, buff: false, lastShot: -1, lastShotT: -1e9 });
+      this.updateBuff(p);
       this.spawn(p, false, used);
     }
     this.broadcast(true);

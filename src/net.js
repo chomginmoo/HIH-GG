@@ -153,6 +153,7 @@ export class Net {
         gun: String(data.gun || '').slice(0, 24),
         lo: data.lo && typeof data.lo === 'object' ? { c: String(data.lo.c || '').slice(0, 12), p: String(data.lo.p || '').slice(0, 24), s: String(data.lo.s || '').slice(0, 24) } : null,
         joinedAt: Number(data.joinedAt) || 0,
+        rk: Array.isArray(data.rk) ? [Number(data.rk[0]) || 0, Number(data.rk[1]) || 0] : null, // 저장된 전적 [킬, 데스]
         host: data.host === true,
       };
       if (first) this.h.onPeer?.(peerId, p.hello);
