@@ -221,6 +221,103 @@ const painters = {
     g.fillStyle = 'rgba(220,240,255,0.5)';
     for (let i = 0; i < 5; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
   },
+  // ── 눈 덮인 마을
+  snow(g, r) {
+    // 눈: 아주 밝은 흰색에 푸른 기 도는 작은 얼룩
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 8, b = r() < 0.07 ? -16 : 0;
+      px(g, x, y, hex(236 + n + b, 240 + n + b, 247 + n + b * 0.5));
+    }
+    for (let i = 0; i < 4; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, hex(255, 255, 255));
+  },
+  snowroad(g, r) {
+    // 다져진 눈길: 회색 바퀴 자국
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 12, rut = (x === 3 || x === 4 || x === 11 || x === 12) ? -22 : 0;
+      px(g, x, y, hex(206 + n + rut, 210 + n + rut, 218 + n + rut * 0.7));
+    }
+  },
+  ice(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const w = Math.sin((x * 0.7 + y * 0.3)) * 6 + (r() - 0.5) * 8;
+      px(g, x, y, hex(176 + w, 210 + w, 228 + w));
+    }
+    g.fillStyle = hex(236, 248, 255);
+    for (let i = 0; i < 3; i++) { const x = (r() * 12) | 0, y = (r() * 16) | 0; g.fillRect(x, y, 4, 1); }
+  },
+  stone(g, r) {
+    // 돌 쌓은 벽: 크기가 다른 네모 돌
+    g.fillStyle = hex(92, 90, 88); g.fillRect(0, 0, 16, 16);
+    const rows = [[0, 5], [5, 4], [9, 4], [13, 3]];
+    rows.forEach(([y0, h], ri) => {
+      let x = ri % 2 ? -3 : 0;
+      while (x < 16) {
+        const w = 4 + ((r() * 4) | 0), sh = 0.85 + r() * 0.3;
+        for (let y = y0; y < y0 + h - 1; y++) for (let xx = x; xx < x + w - 1; xx++) {
+          if (xx < 0 || xx > 15) continue;
+          const n = (r() - 0.5) * 14;
+          px(g, xx, y, hex(150 * sh + n, 146 * sh + n, 138 * sh + n));
+        }
+        x += w;
+      }
+    });
+  },
+  cobble(g, r) {
+    g.fillStyle = hex(98, 96, 96); g.fillRect(0, 0, 16, 16);
+    for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) {
+      const sh = 0.85 + r() * 0.3, o = cy % 2 ? 2 : 0;
+      for (let y = cy * 4; y < cy * 4 + 3; y++) for (let x = cx * 4 + o; x < cx * 4 + o + 3; x++) {
+        const n = (r() - 0.5) * 12;
+        px(g, x % 16, y, hex(146 * sh + n, 142 * sh + n, 138 * sh + n));
+      }
+    }
+  },
+  timber(g, r) {
+    // 세로 판자 벽 (흰 바탕 → 집마다 색을 입힘)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 14, seam = x % 4 === 3;
+      const v = seam ? 150 : 222 + n;
+      px(g, x, y, hex(v, v, v));
+    }
+    for (let i = 0; i < 4; i++) px(g, ((r() * 4) | 0) * 4 + 1, (r() * 16) | 0, hex(180, 180, 180));
+  },
+  shingle(g, r) {
+    // 지붕 널: 엇갈린 비늘
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const row = y >> 2, o = row % 2 ? 2 : 0, edge = y % 4 === 3 || (x + o) % 4 === 0;
+      const n = (r() - 0.5) * 12, v = edge ? 150 : 214 + n;
+      px(g, x, y, hex(v, v, v));
+    }
+  },
+  bark(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 16, groove = x % 5 === 0 ? -24 : 0;
+      px(g, x, y, hex(104 + n + groove, 74 + n + groove, 52 + n + groove));
+    }
+  },
+  pine(g, r) {
+    // 소나무 잎 + 쌓인 눈 점
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const k = r();
+      const c = k > 0.86 ? [226, 234, 240] : k < 0.25 ? [30, 70, 48] : [44, 92, 62];
+      const n = (r() - 0.5) * 10;
+      px(g, x, y, hex(c[0] + n, c[1] + n, c[2] + n));
+    }
+  },
+  log(g, r) {
+    // 통나무 옆면: 가로 결
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (r() - 0.5) * 14, line = y % 4 === 0 ? -20 : 0;
+      px(g, x, y, hex(150 + n + line, 104 + n + line, 64 + n + line));
+    }
+  },
+  rug(g, r) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const border = x < 2 || x > 13 || y < 2 || y > 13, n = (r() - 0.5) * 10;
+      const c = border ? [196, 160, 80] : ((x + y) % 4 < 2 ? [150, 46, 44] : [128, 36, 40]);
+      px(g, x, y, hex(c[0] + n, c[1] + n, c[2] + n));
+    }
+  },
   tire(g, r) { noiseFill(g, 16, [40, 40, 42], 8, r); g.fillStyle = hex(26, 26, 28); for (let y = 1; y < 16; y += 3) g.fillRect(0, y, 16, 1); },
 };
 

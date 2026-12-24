@@ -470,3 +470,11 @@ button.round small { position: absolute; left: 50%; bottom: -24px; transform: tr
 #multiKill.lv3 b { color: var(--gold); }
 #multiKill.lv4 b { color: #ff9a3c; font-size: 33px; }
 #multiKill.lv5 b { color: var(--red); font-size: 36px; }
+
+/* 메뉴 맵 고르기 */
+.mapPick { display: flex; align-items: center; gap: 10px; }
+.mapPick small { font: 400 15px var(--kr); color: #fff; text-shadow: var(--sw); }
+#menuMap { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#menuMap button { font: 400 15px var(--kr); padding: 7px 6px; border: 3px solid var(--ink); border-radius: 14px; color: #fff; text-shadow: var(--sw); background: rgba(30, 40, 70, 0.55); box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+#menuMap button.on { color: #3a2400; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); background: linear-gradient(180deg, #ffe27a, var(--gold) 60%, var(--goldD)); }
+.modeTag.mapTag { background: #9fd3ff; color: #1b2638; text-shadow: none; }

@@ -101,11 +101,12 @@
   <div class="titleBottom">
     <button id="btnClass" class="classCard rise" style="--i:4"><span class="ccTop"><small>내 클래스</small><span>바꾸기</span></span><b id="titleClass">돌격병 · AKM</b></button>
     <div class="playBox rise" style="--i:5">
+      <div class="mapPick"><small>맵</small><div id="menuMap"><button data-v="harbor">화물항</button><button data-v="snow">눈 덮인 마을</button></div></div>
       <div class="playRow"><button id="btnPractice" class="btn3d green"><span>혼자 연습</span><small>과녁 쏘기</small></button><button id="btnJoin" class="btn3d blue"><span>코드로 입장</span><small>5자리 코드</small></button></div>
       <button id="btnCreate" class="btn3d red big snowy"><span>방 만들기</span><small>코드 받아 친구 초대 · 최대 8명</small></button>
     </div>
   </div>
-  <div class="titleFoot rise" style="--i:6"><span><i class="dot"></i>P2P 직접 연결</span><span>개인전 · 팀 데스매치</span><span>클래스 5 · 총 17</span><span class="ver">5단계 · 화물항</span></div>
+  <div class="titleFoot rise" style="--i:6"><span><i class="dot"></i>P2P 직접 연결</span><span>개인전 · 팀 데스매치</span><span>클래스 5 · 총 17</span><span class="ver">맵 2 · 화물항 · 눈 덮인 마을</span></div>
 </div>
 
 <!-- 일시정지 -->
@@ -187,7 +188,7 @@
   <div class="panel lobbyPanel">
     <div class="lbHead">
       <button id="btnLbLeave" class="round back" title="방 나가기"><b>‹</b><small>나가기</small></button>
-      <div class="lbTitle"><h2>대기실</h2><span id="lbMode" class="modeTag">개인전</span></div>
+      <div class="lbTitle"><h2>대기실</h2><span id="lbMode" class="modeTag">개인전</span><span id="lbMap" class="modeTag mapTag">화물항</span></div>
       <div class="lbCode"><small>방 코드</small><b id="lbCode">-----</b>
         <div><button id="btnLbCopy" class="mini">코드 복사</button><button id="btnLbLink" class="mini">초대 링크</button></div></div>
     </div>
@@ -200,6 +201,7 @@
       <section class="lbSide">
         <h4>경기 설정 <small id="lbHostOnly">방장만 바꿀 수 있어요</small></h4>
         <div id="lbCfg">
+          <div class="set"><label>맵</label><div class="seg" id="cfgMap"><button data-v="harbor">화물항</button><button data-v="snow">눈 덮인 마을</button><button data-v="random">무작위</button></div></div>
           <div class="set"><label>모드</label><div class="seg" id="cfgMode"><button data-v="ffa">개인전</button><button data-v="tdm">팀전</button></div></div>
           <div class="set"><label>목표 킬</label><div class="seg" id="cfgTarget"><button data-v="10">10</button><button data-v="25">25</button><button data-v="40">40</button></div></div>
           <div class="set"><label>시간</label><div class="seg" id="cfgTime"><button data-v="5">5분</button><button data-v="8">8분</button><button data-v="10">10분</button><button data-v="15">15분</button></div></div>

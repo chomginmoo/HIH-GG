@@ -228,6 +228,9 @@ const STEP = {
   metal: (t, g) => { noise(t, 0.09, { type: 'bandpass', freq: 2600, q: 5, gain: 0.25 * g, decay: 0.08 }); tone(t, 0.12, { freq: 520, type: 'triangle', gain: 0.05 * g }); tone(t, 0.06, { freq: 140, to: 80, gain: 0.12 * g }); },
   grass: (t, g) => { noise(t, 0.1, { type: 'lowpass', freq: 900, q: 0.6, gain: 0.25 * g, attack: 0.01, decay: 0.09 }); },
   wood: (t, g) => { noise(t, 0.07, { type: 'bandpass', freq: 650, q: 1.5, gain: 0.3 * g, decay: 0.06 }); tone(t, 0.07, { freq: 190, to: 110, type: 'triangle', gain: 0.15 * g }); },
+  // 눈 밟는 뽀드득 소리: 짧은 잡음 두 번
+  snow: (t, g) => { noise(t, 0.05, { type: 'bandpass', freq: 3200, q: 0.9, gain: 0.16 * g, decay: 0.04 }); noise(t + 0.035, 0.07, { type: 'lowpass', freq: 1200, q: 0.7, gain: 0.2 * g, decay: 0.06 }); },
+  ice: (t, g) => { noise(t, 0.05, { type: 'bandpass', freq: 3800, q: 3, gain: 0.14 * g, decay: 0.04 }); tone(t, 0.05, { freq: 160, to: 90, gain: 0.1 * g }); },
 };
 
 const IMPACT = {
@@ -236,6 +239,8 @@ const IMPACT = {
   metal: (t) => { noise(t, 0.04, { type: 'bandpass', freq: 4200, q: 6, gain: 0.12 }); tone(t, 0.12, { freq: 2400 + Math.random() * 800, type: 'triangle', gain: 0.03 }); },
   grass: (t) => noise(t, 0.05, { type: 'lowpass', freq: 700, gain: 0.08 }),
   wood: (t) => noise(t, 0.05, { type: 'bandpass', freq: 900, q: 2, gain: 0.14 }),
+  snow: (t) => noise(t, 0.06, { type: 'lowpass', freq: 900, gain: 0.1 }),
+  ice: (t) => noise(t, 0.04, { type: 'bandpass', freq: 3600, q: 4, gain: 0.1 }),
 };
 
 export function play(name, arg) { if (ctx && SND[name]) SND[name](arg); }

@@ -7,6 +7,8 @@ import { ClassMenu } from './classmenu.js';
 import { playIntro } from './intro.js';
 import { startXmas } from './xmas.js';
 import { buildMap, buildSky } from './map.js';
+import { buildSnowMap } from './snowmap.js';
+import { SnowFx } from './snowfx.js';
 import { Player } from './player.js';
 import { Effects } from './effects.js';
 import { Target } from './targets.js';
@@ -52,14 +54,51 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
 scene.add(hemi, sun, sun.target);
 
-const world = buildMap(scene, renderer);
 const sky = buildSky(scene);
 const fx = new Effects(scene);
-const rockets = new Rockets(scene, world, fx);
-const targets = world.targetPaths.map((p, i) => new Target(scene, p, i));
 const vm = new ViewModel();
 const hud = new Hud();
-const player = new Player(world);
+const player = new Player({ query: () => [], ladders: [], pads: [] });
+// ── 맵 (화물항 / 눈 덮인 마을). world 는 지금 맵의 내용을 바꿔 끼우는 그릇 — 다른 모듈은 같은 객체를 계속 씀
+const MAP_BUILD = { harbor: buildMap, snow: buildSnowMap };
+const MAP_NAME = { harbor: '화물항', snow: '눈 덮인 마을', random: '무작위' };
+const MKEY = 'hihgg.map';
+const worlds = {}, targetsOf = {};
+const world = {};
+const targets = [];
+let curMap = null;
+const snowFx = new SnowFx(scene);
+const rockets = new Rockets(scene, world, fx);
+const ATMO = { hemi: hemi.intensity, sun: sun.intensity, skyColor: sky.sky.material.color.getHex() };
+// 맵 바꾸기 (처음 짓는 맵은 그때 지음). 바뀌었으면 true
+function useMap(id) {
+  if (!MAP_BUILD[id]) id = 'harbor';
+  if (id === curMap) return false;
+  if (!worlds[id]) worlds[id] = MAP_BUILD[id](scene, renderer);
+  for (const [k, w] of Object.entries(worlds)) for (const m of w.meshes) m.visible = k === id;
+  for (const k of Object.keys(world)) delete world[k];
+  Object.assign(world, worlds[id]);
+  curMap = id;
+  player.query = world.query; player.ladders = world.ladders; player.pads = world.pads;
+  // 과녁 (연습용)도 맵마다
+  for (const t of targets) t.root.visible = false;
+  if (!targetsOf[id]) targetsOf[id] = world.targetPaths.map((p, i) => new Target(scene, p, i));
+  targets.length = 0; targets.push(...targetsOf[id]);
+  for (const t of targets) t.root.visible = mode !== 'room';
+  // 안개·하늘·빛: 마을은 눈보라 (60m 부터 흐림, 흐린 하늘)
+  scene.fog.color.setHex(world.fog[0]); scene.fog.near = world.fog[1]; scene.fog.far = world.fog[2];
+  const snowy = !!world.snow;
+  sky.sky.material.color.setHex(snowy ? 0xb4bfcc : ATMO.skyColor);
+  sky.clouds.visible = !snowy;
+  hemi.intensity = snowy ? ATMO.hemi * 1.05 : ATMO.hemi;
+  sun.intensity = snowy ? ATMO.sun * 0.55 : ATMO.sun;
+  snowFx.setOn(snowy);
+  fx.decals.count = 0; fx.decalIdx = 0;
+  rockets.clear();
+  return true;
+}
+let wantMap = 'harbor'; // 연습·메뉴에서 고른 맵 (브라우저에 저장)
+try { const m = localStorage.getItem(MKEY); if (MAP_BUILD[m]) wantMap = m; } catch { /* 무시 */ }
 // ── 장비 (4단계): 고른 것(wantLo)은 브라우저에 저장. 지금 쓰는 것(lo)은 방에서는 호스트가 정해 준 것
 const LKEY = 'blockfps.loadout.v1';
 let wantLo = cleanLoadout(null);
@@ -82,6 +121,7 @@ let joinTimer = null;
 // 개인전 (3단계)
 let isHost = false, hostId = null, host = null;
 let match = null, matchAt = 0;         // 호스트가 마지막으로 보낸 경기 상태와 받은 시각
+useMap(wantMap);
 let dead = false, deadAt = 0, deathBy = null;
 let protectUntil = 0;
 const underwater = { on: false, el: Object.assign(document.createElement('div'), { id: 'underwater' }) };
@@ -228,13 +268,24 @@ $('btnReady').addEventListener('click', () => {
   toHost('ready', { on: myReady });
   renderLobby();
 });
-for (const [id, key] of [['cfgTarget', 'target'], ['cfgTime', 'time'], ['cfgMode', 'mode']]) {
+for (const [id, key] of [['cfgTarget', 'target'], ['cfgTime', 'time'], ['cfgMode', 'mode'], ['cfgMap', 'map']]) {
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !isHost || !host) return;
-    host.setCfg({ ...host.cfg, [key]: key === 'mode' ? b.dataset.v : +b.dataset.v });
+    host.setCfg({ ...host.cfg, [key]: key === 'mode' || key === 'map' ? b.dataset.v : +b.dataset.v });
   });
 }
+// 메뉴에서 맵 고르기 (연습장, 그리고 내가 방을 만들 때 처음 맵)
+function renderMenuMap() { for (const b of $('menuMap').children) b.classList.toggle('on', b.dataset.v === wantMap); }
+$('menuMap').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !MAP_BUILD[b.dataset.v]) return;
+  wantMap = b.dataset.v;
+  try { localStorage.setItem(MKEY, wantMap); } catch { /* 무시 */ }
+  renderMenuMap();
+  if (state !== 'play') useMap(wantMap);
+});
+renderMenuMap();
 $('btnTeam').addEventListener('click', () => { const t = teamOf(me()); if (t === 0 || t === 1) toHost('team', { t: 1 - t }); });
 $('btnSettings').addEventListener('click', () => openSettings());
 $('btnHelp').addEventListener('click', () => show('help', true));
@@ -364,7 +415,7 @@ function startGame(m) {
   $('pauseRoom').classList.toggle('hidden', !room);
   $('btnQuit').textContent = room ? '방 나가기' : '메인 메뉴로';
   if (room) $('roomCode').textContent = net.code;
-  if (!room) applyLoadout(wantLo);
+  if (!room) { useMap(wantMap); applyLoadout(wantLo); }
   respawn();
   Object.assign(stats, { shots: 0, hits: 0, heads: 0, kills: 0, bestTtk: 0 });
   hud.setKills(0);
@@ -385,6 +436,7 @@ function startGame(m) {
 
 function toMenu() {
   leaveRoom();
+  useMap(wantMap);
   buffOn = false; Gun.instantReload = false; $('buffTag').classList.add('hidden');
   for (const t of targets) t.root.visible = true;
   state = 'menu'; paused = false;
@@ -547,11 +599,17 @@ function startHosting() {
   isHost = true; hostId = net.selfId; hostWait = 0;
   host = new HostMatch({
     now: () => performance.now(),
-    spawns: allSpawns,
+    get spawns() { return world.spawns; },
+    get safeDist() { return world.safeDist; },
+    setMap: (id) => useMap(id),
     visible: lineClear,
     posOf: (id) => (id === net.selfId ? player.pos : remotes.get(id) ? remotes.get(id).pos.toArray() : null),
     send: hostSend,
   });
+  // 방장을 이어 맡으면 하던 규칙·맵을 그대로, 새 방이면 메뉴에서 고른 맵으로
+  if (match && match.cfg) host.cfg = { ...host.cfg, ...match.cfg };
+  else host.cfg.map = curMap;
+  host.mapNow = curMap;
   host.addPlayer(net.selfId, nick, wantLo, careerOf());
   for (const p of net.list()) { host.addPlayer(p.id, p.nick, p.lo, p.rk); peerLo.set(p.id, JSON.stringify(p.lo)); }
 }
@@ -663,7 +721,6 @@ function leaveRoom() {
 }
 
 // ── 개인전 (3단계)
-const allSpawns = world.spawns; // 24곳 (부두 11, 건물 안 10, 선창·선교 3)
 // a 에서 b 까지 막는 것이 없으면 true (부활 지점이 적 눈에 보이는지)
 function lineClear(a, b) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -736,7 +793,8 @@ function cleanMatch(d) {
   return {
     ph: ['lobby', 'countdown', 'play', 'result'].includes(d.ph) ? d.ph : 'lobby',
     left: Math.max(0, Number(d.left) || 0),
-    cfg: { mode: c.mode === 'tdm' ? 'tdm' : 'ffa', target: int(c.target), time: int(c.time) },
+    cfg: { mode: c.mode === 'tdm' ? 'tdm' : 'ffa', target: int(c.target), time: int(c.time), map: MAP_NAME[c.map] ? c.map : 'harbor' },
+    mp: MAP_BUILD[d.mp] ? d.mp : null,
     ts: ts(d.ts), ot: d.ot ? 1 : 0, list,
     res: r && {
       reason: String(r.reason || '').slice(0, 40), mode: r.mode === 'tdm' ? 'tdm' : 'ffa', ts: ts(r.ts),
@@ -751,6 +809,7 @@ function applyGame(t, d) {
     const prev = match ? match.ph : null;
     d = cleanMatch(d); if (!d) return;
     match = d; matchAt = performance.now();
+    if (d.mp && !isHost) useMap(d.mp); // 방장이 고른 맵으로
     if (prev !== d.ph) onPhase(prev, d.ph);
     updateBuff();
     renderLobby();
@@ -934,7 +993,9 @@ function showDeathCard(killer, weapon, info) {
 }
 
 function spawnAt(idx, protectMs, d = {}) {
-  const sp = allSpawns[Math.max(0, Math.min(allSpawns.length - 1, idx))];
+  if (d.m && MAP_BUILD[d.m]) useMap(d.m); // 다른 맵의 부활 지점이면 맵부터 바꿈
+  const S = world.spawns;
+  const sp = S[Math.max(0, Math.min(S.length - 1, idx))];
   player.spawn(sp.x, sp.y + 0.001, sp.z, sp.yaw);
   fellAt = 0;
   player.pitch = 0;
@@ -1029,6 +1090,8 @@ function renderLobby() {
   if (tdm) $('btnTeam').textContent = `${TEAM_NAME[1 - (teamOf(me()) === 1 ? 1 : 0)]} 팀으로 옮기기`;
   for (const b of $('cfgTarget').children) b.classList.toggle('on', +b.dataset.v === cfg.target);
   for (const b of $('cfgTime').children) b.classList.toggle('on', +b.dataset.v === cfg.time);
+  for (const b of $('cfgMap').children) b.classList.toggle('on', b.dataset.v === (cfg.map || 'harbor'));
+  $('lbMap').textContent = MAP_NAME[curMap] + (cfg.map === 'random' ? ' (무작위)' : '');
   $('lbCfg').classList.toggle('locked', !isHost);
   document.querySelector('.lbSide').classList.toggle('locked', !isHost);
   $('lbCount').textContent = `${rows.length} / ${MAX_PLAYERS}명`;
@@ -1167,6 +1230,7 @@ function updateRemotes(dt) {
       const dist = camera.position.distanceTo(r.pos), pan = panOf(r.pos.x, r.pos.z);
       if (ev === 'step') {
         if (dist < 30) audio.playStepAt(world.surfaceAt(r.pos.x, r.pos.y, r.pos.z), r.sprinting ? 1.1 : 0.8, dist, pan);
+        if (world.snowAt(r.pos.x, r.pos.y, r.pos.z)) snowFx.step(r.id, r.pos.x, r.pos.y, r.pos.z, r.yaw);
       } else if (ev === 'land') {
         if (dist < 30) audio.playStepAt(world.surfaceAt(r.pos.x, r.pos.y, r.pos.z), 1.3, dist, pan);
       } else if (ev === 'jump') { if (dist < 25) audio.playAt('jump', dist, pan); }
@@ -1315,6 +1379,7 @@ function frame() {
   fx.update(dt);
   if (state === 'play') rockets.update(dt, rocketTargets, onRocketBoom); else if (rockets.list.length) rockets.clear();
   world.update(now);
+  snowFx.update(dt, camera);
 
   if (state === 'play') playFrame(dt, now);
   else menuFrame(dt);
@@ -1420,11 +1485,18 @@ function playFrame(dt, now) {
   const pin = can ? { fwd: inp.fwd, side: inp.side, jump: inp.jump, sprint: sprintWant } : { fwd: 0, side: 0, jump: false, sprint: false };
   let steps = 0;
   while (acc >= TICK && steps < 6) {
+    // 마을: 깊은 눈은 85%, 강 얼음 위는 미끄러움
+    const pp = player.pos;
+    pin.speedMul = world.speedAt(pp[0], pp[1], pp[2]);
+    pin.ice = world.iceAt(pp[0], pp[1], pp[2]);
     player.tick(TICK, pin);
     acc -= TICK; steps++;
     if (net && mode === 'room' && (++tickCount & 1) === 0) sendPos();
     for (const ev of player.events) {
-      if (ev === 'step') audio.playStep(world.surfaceAt(player.pos[0], player.pos[1], player.pos[2]), player.sprinting ? 1.2 : 0.8);
+      if (ev === 'step') {
+        audio.playStep(world.surfaceAt(player.pos[0], player.pos[1], player.pos[2]), player.sprinting ? 1.2 : 0.8);
+        if (world.snowAt(player.pos[0], player.pos[1], player.pos[2])) snowFx.step('me', player.pos[0], player.pos[1], player.pos[2], player.yaw);
+      }
       else if (ev === 'land') audio.playStep(world.surfaceAt(player.pos[0], player.pos[1], player.pos[2]), 1.4);
       else if (ev === 'jump') audio.play('jump');
       else if (ev === 'pad') audio.play('pad');
@@ -1865,6 +1937,7 @@ function render() {
   renderer.info.autoReset = false;
   renderer.info.reset();
   renderer.clear();
+  if (BF.camHook) BF.camHook(camera); // 시험용: 카메라 위치를 바꿔 찍기
   renderer.render(scene, camera);
   if (state === 'play' && !dead && !(gunDef.scope && adsT > 0.85)) {
     renderer.clearDepth();
@@ -1887,6 +1960,7 @@ const BF = {
   chat: (m, team) => { openChat(!!team); chatInput.value = m; sendChat(); }, teamOf: (id) => teamOf(id),
   ready: () => $('btnReady').click(),
   get rec() { return rec; }, get deathZoom() { return deathZoom; }, killerMark,
+  useMap: (id) => useMap(id), get map() { return curMap; }, snowFx, worlds,
 };
 window.BF = BF;
 

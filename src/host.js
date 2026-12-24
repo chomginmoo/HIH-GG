@@ -14,7 +14,8 @@ export const TIMES = [5, 8, 10, 15];
 export const DEFAULTS = { ffa: { target: 25, time: 8 }, tdm: { target: 50, time: 10 } };
 export const TEAM_MAX = 4;        // 팀전은 4대 4까지
 export const OVERTIME_MS = 60000; // 팀전 동점이면 연장 1분, 먼저 1킬 하는 팀 승
-export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함
+export const SAFE_DIST = 20;      // 부활 지점 20m 안에 적이 없어야 함 (맵마다 io.safeDist 로 바꿀 수 있음: 마을 15m)
+export const MAPS = ['harbor', 'snow']; // 맵 (cfg.map 은 이것 또는 'random')
 // 자폭·바다에 빠짐: 이번 목숨에서 마지막으로 때린 사람의 킬 (시간 제한 없음). 때린 사람이 없으면 팀전에서는 상대 팀 점수
 export const BUFF_KDA = 0.45;       // 이 이하면 역전 버프
 export const BUFF_MIN_D = 5;        // 이번 경기 데스 5 이상, 또는 저장된 전적 데스 5 이상일 때부터 따짐
@@ -28,7 +29,8 @@ export class HostMatch {
   constructor(io) {
     this.io = io;
     this.players = new Map();
-    this.cfg = { mode: 'ffa', target: 25, time: 8 };
+    this.cfg = { mode: 'ffa', target: 25, time: 8, map: 'harbor' };
+    this.mapNow = 'harbor'; // 지금 쓰는 맵 (무작위면 경기 시작 때 고름)
     this.teamK = [0, 0];
     this.overtime = false;
     this.phase = 'lobby';
@@ -134,13 +136,28 @@ export class HostMatch {
     if (this.phase !== 'lobby') return;
     if ((c.mode === 'ffa' || c.mode === 'tdm') && c.mode !== this.cfg.mode) {
       // 모드를 바꾸면 목표·시간은 그 모드 기본값으로
-      this.cfg = { mode: c.mode, ...DEFAULTS[c.mode] };
+      this.cfg = { mode: c.mode, ...DEFAULTS[c.mode], map: this.cfg.map };
       this.broadcast();
+      return;
+    }
+    if ((MAPS.includes(c.map) || c.map === 'random') && c.map !== this.cfg.map) {
+      this.cfg.map = c.map;
+      if (c.map !== 'random') this.changeMap(c.map);
+      else this.broadcast();
       return;
     }
     if (TARGETS[this.cfg.mode].includes(c.target)) this.cfg.target = c.target;
     if (TIMES.includes(c.time)) this.cfg.time = c.time;
     this.broadcast();
+  }
+
+  // 맵 바꾸기 (대기실): 모두 새 맵에서 다시 세움
+  changeMap(id) {
+    if (!MAPS.includes(id) || id === this.mapNow) { this.broadcast(); return; }
+    this.mapNow = id;
+    this.io.setMap?.(id);
+    this.broadcast();
+    for (const p of this.players.values()) this.spawn(p, false);
   }
 
   // 호스트 자신은 준비 없이도 시작할 수 있고, 나머지는 모두 준비해야 함
@@ -157,6 +174,12 @@ export class HostMatch {
     this.result = null;
     this.teamK = [0, 0];
     this.overtime = false;
+    // 무작위 맵: 시작할 때마다 고름
+    if (this.cfg.map === 'random') {
+      const id = MAPS[Math.floor(Math.random() * MAPS.length)];
+      if (id !== this.mapNow) { this.mapNow = id; this.io.setMap?.(id); }
+    }
+    this.broadcast(); // 맵이 먼저 바뀌도록 부활보다 앞에 알림
     const used = [];
     for (const p of this.players.values()) {
       Object.assign(p, { k: 0, d: 0, a: 0, h: 0, streak: 0, best: 0, buff: false, lastShot: -1, lastShotT: -1e9 });
@@ -189,7 +212,7 @@ export class HostMatch {
     });
     const ok = [];
     S.forEach((s, i) => {
-      if (used.some((u) => u.i === i) || near[i] < SAFE_DIST) return;
+      if (used.some((u) => u.i === i) || near[i] < (this.io.safeDist ?? SAFE_DIST)) return;
       if (vis) {
         const head = [s.x, (s.y || 0) + 1.6, s.z];
         for (const o of others) if (vis([o[0], (o[1] || 0) + 1.6, o[2]], head)) return;
@@ -208,7 +231,7 @@ export class HostMatch {
     if (p.nextLo) this.applyLoadout(p, p.nextLo);
     p.alive = true; p.hp = p.maxHp; p.respawnAt = 0; p.lastHitBy = null; p.hitters = new Set(); p.spawnedAt = this.now();
     p.protectUntil = protect ? this.now() + PROTECT_MS : 0;
-    this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0, mh: p.maxHp, lo: p.lo });
+    this.io.send('spawn', { v: p.id, p: idx, pr: protect ? PROTECT_MS : 0, mh: p.maxHp, lo: p.lo, m: this.mapNow });
   }
 
   // 그 사람이 총을 쏘면 부활 보호가 바로 풀림
@@ -413,6 +436,7 @@ export class HostMatch {
       ph: this.phase,
       left: this.phaseEnd ? Math.max(0, this.phaseEnd - this.now()) : 0,
       cfg: this.cfg,
+      mp: this.mapNow,
       ts: this.teamK,
       ot: this.overtime ? 1 : 0,
       list: [...this.players.values()].map((p) => [p.id, p.nick, p.k, p.d, p.h, p.alive ? 1 : 0, p.ready ? 1 : 0, p.team, p.a, p.buff ? 1 : 0]),

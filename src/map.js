@@ -11,7 +11,7 @@ export const DEATH_Y = -0.8;  // 발이 이보다 내려가면 바다에 빠진 
 
 // 재질: tex 텍스처, tile 텍스처 한 장이 덮는 m, local=상자마다 한 장, sound 발소리·탄착 소리 종류
 // basic=빛을 받지 않고 늘 밝게(전등·점프대), overlay=바닥에 겹쳐 그리는 표시
-const MATS = {
+export const MATS = {
   concrete: { tex: 'concrete', tile: 2, sound: 'concrete' },
   quay: { tex: 'concrete', tile: 3, color: 0xd9d4c8, sound: 'concrete' },
   asphalt: { tex: 'asphalt', tile: 2, sound: 'concrete' },
@@ -46,6 +46,22 @@ const MATS = {
   farA: { tex: 'block', tile: 3, color: 0xb8b4ac, sound: 'concrete' },
   farB: { tex: 'brick', tile: 3, color: 0xc8b8a8, sound: 'concrete' },
   farC: { tex: 'plaster', tile: 3, color: 0xc0c8d0, sound: 'concrete' },
+  // 눈 덮인 마을
+  snow: { tex: 'snow', tile: 3, sound: 'snow' },
+  snowroad: { tex: 'snowroad', tile: 3, sound: 'snow', overlay: true, flat: true },
+  drift: { tex: 'snow', tile: 2, sound: 'snow' },              // 눈더미·지붕 눈
+  ice: { tex: 'ice', tile: 4, color: 0x9cc2de, sound: 'ice' },
+  stone: { tex: 'stone', tile: 2, sound: 'concrete' },
+  cobble: { tex: 'cobble', tile: 2, sound: 'concrete' },
+  timber: { tex: 'timber', tile: 2, sound: 'wood' },           // 판자 벽 (tint)
+  shingle: { tex: 'shingle', tile: 1.5, sound: 'wood' },       // 지붕 (tint)
+  floor: { tex: 'wood', tile: 1.5, sound: 'wood' },            // 실내 마루
+  bark: { tex: 'bark', tile: 1, sound: 'wood' },
+  pine: { tex: 'pine', tile: 2, sound: 'wood' },
+  log: { tex: 'log', tile: 1, sound: 'wood' },
+  rug: { tex: 'rug', local: true, overlay: true, flat: true },
+  tunnel: { tex: 'stone', tile: 2, color: 0xb0aaa0, sound: 'concrete' },
+  door: { tex: 'door', local: true, sound: 'wood' },
 };
 
 // 같은 평면에 겹칠 때 앞에 보일 순서 (클수록 앞). 바닥·큰 벽 < 벽 마감 < 바닥판 < 띠·지붕 < 물건
@@ -53,6 +69,9 @@ const LAYER = {
   plaster: 1, brick: 1, block: 1, clad: 1, panel: 1, hull: 1,
   deck: 2, wood: 2, grate: 2,
   tiles: 3, trim: 3, roof: 3,
+  timber: 1, stone: 1, tunnel: 1, snow: 1,
+  floor: 2, ice: 2, cobble: 2,
+  shingle: 3, drift: 3, log: 3, bark: 3, pine: 3,
   steel: 4, paint: 4, container: 4, cdoor: 4, crate: 4, barrel: 4, tire: 4, hazard: 4, window: 4, glass: 4, lamp: 4, pad: 4,
 };
 
@@ -180,7 +199,7 @@ function dropCovered(G) {
   removeQuads(G, drop);
 }
 
-const tint = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+export const tint = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const dim = (t, k) => [t[0] * k, t[1] * k, t[2] * k];
 const C = {
   yellow: tint(0xe3b23c), crane: tint(0xe8b52e), dark: tint(0x55595e), gray: tint(0x9aa0a6),
@@ -202,14 +221,22 @@ const DARK = [
   { x0: 20.4, x1: 80, y0: -1, y1: 3.6, z0: 73, z1: 85, k: 0.42 },           // 선창
   { x0: 86.3, x1: 98.7, y0: 4, y1: 15.7, z0: 73.3, z1: 84.7, k: 0.78 },     // 선교
 ];
+let DARK_CUR = DARK; // 지금 짓는 맵의 실내 목록
+export const darkIn = (list) => (x, y, z) => {
+  let k = 1;
+  for (const v of list) if (x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1 && z > v.z0 && z < v.z1 && v.k < k) k = v.k;
+  return k;
+};
 function darkAt(x, y, z) {
   let k = 1;
-  for (const v of DARK) if (x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1 && z > v.z0 && z < v.z1 && v.k < k) k = v.k;
+  for (const v of DARK_CUR) if (x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1 && z > v.z0 && z < v.z1 && v.k < k) k = v.k;
   return k;
 }
 
-class Builder {
-  constructor() {
+export class Builder {
+  // dark: 이 맵의 실내(어둡게 칠할 곳) 목록
+  constructor(dark = DARK) {
+    DARK_CUR = dark;
     this.groups = new Map();
     this.colliders = [];
     this.ladders = [];
@@ -275,7 +302,7 @@ class Builder {
       [uvf(-x1, y0, -x1, y0, sx, sy), uvf(-x0, y0, -x1, y0, sx, sy), uvf(-x0, y1, -x1, y0, sx, sy), uvf(-x1, y1, -x1, y0, sx, sy)], shade, t);
     if (!skip.includes('py')) this.quad(mat, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0],
       [uvf(x0, -z1, x0, -z1, sx, sz), uvf(x1, -z1, x0, -z1, sx, sz), uvf(x1, -z0, x0, -z1, sx, sz), uvf(x0, -z0, x0, -z1, sx, sz)], shade, t);
-    if (y0 > 0.001 && !skip.includes('ny')) this.quad(mat, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0],
+    if ((y0 > 0.001 || opt.under) && !skip.includes('ny')) this.quad(mat, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0],
       [uvf(x0, z0, x0, z0, sx, sz), uvf(x1, z0, x0, z0, sx, sz), uvf(x1, z1, x0, z0, sx, sz), uvf(x0, z1, x0, z0, sx, sz)], shade, t);
   }
   // 바닥에 까는 평면 (충돌 없음). 네 모서리 기준으로 어둡게 칠하므로 실내 바닥은 따로 깐다
@@ -378,19 +405,19 @@ class Builder {
 }
 
 // ── 작은 소품들
-function crate(B, x, z, y = 0, s = 1) { B.box(x, y, z, x + s, y + s, z + s, 'crate'); }
-function barrel(B, x, z, y = 0, t = C.red) {
+export function crate(B, x, z, y = 0, s = 1) { B.box(x, y, z, x + s, y + s, z + s, 'crate'); }
+export function barrel(B, x, z, y = 0, t = C.red) {
   B.box(x, y, z, x + 0.6, y + 0.9, z + 0.6, 'barrel', { tint: t });
   B.box(x + 0.08, y + 0.9, z + 0.08, x + 0.52, y + 0.94, z + 0.52, 'paint', { collide: false, tint: dim(t, 0.7) });
 }
-function pallet(B, x, z, y = 0) { B.box(x, y, z, x + 1.2, y + 0.14, z + 1.0, 'wood'); }
+export function pallet(B, x, z, y = 0) { B.box(x, y, z, x + 1.2, y + 0.14, z + 1.0, 'wood'); }
 // 화물 묶음: 팔레트 위 상자 (한 단 1m) — 한 단짜리는 점프로 올라갈 수 있다
-function cargo(B, x, z, y = 0, n = 1) {
+export function cargo(B, x, z, y = 0, n = 1) {
   pallet(B, x, z, y);
   for (let i = 0; i < n; i++) B.box(x + 0.08, y + 0.14 + i * 0.86, z + 0.06, x + 1.12, y + 1.0 + i * 0.86, z + 0.94, 'crate');
 }
 // 난간: axis 방향으로 a0~a1, 다른 축 좌표 c, 바닥 높이 y
-function rail(B, axis, a0, a1, c, y, opt = {}) {
+export function rail(B, axis, a0, a1, c, y, opt = {}) {
   const t = opt.tint || C.yellow, h = opt.h || 1.0;
   const len = a1 - a0;
   const n = Math.max(1, Math.round(len / 1.6));
@@ -405,7 +432,7 @@ function rail(B, axis, a0, a1, c, y, opt = {}) {
 // 사다리. face: 사다리가 붙은 면이 바라보는 쪽('+x' 등). x·z: 그 면 위의 사다리 가운데. y0 → y1(나가는 바닥 높이)
 // exit: 꼭대기에서 밀어 줄 방향 (기본: 벽 쪽)
 const DIRS = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
-function ladder(B, { x, z, y0, y1, face, exit, w = 0.8, cage = false, t = C.dark }) {
+export function ladder(B, { x, z, y0, y1, face, exit, w = 0.8, cage = false, t = C.dark }) {
   const [nx, nz] = DIRS[face];
   const along = nx !== 0 ? 'z' : 'x'; // 사다리 폭 방향
   // 법선 방향 거리 d0~d1, 폭 방향 u0~u1 로 상자 만들기
@@ -439,7 +466,7 @@ function ladder(B, { x, z, y0, y1, face, exit, w = 0.8, cage = false, t = C.dark
   B.ladders.push({ min, max, n: [nx, 0, nz], exit: [E[0], 0, E[1]], top: y1, bottom: y0 });
 }
 // 건물 바깥 테두리 띠 (보이기만). 예전엔 건물 전체를 덮는 판이라 실내·옥상에서 바닥·가슴 높이 판으로 보였다
-function band(B, x0, y0, z0, x1, y1, z1, mat = 'trim', opt = { collide: false }) {
+export function band(B, x0, y0, z0, x1, y1, z1, mat = 'trim', opt = { collide: false }) {
   // x0..x1·z0..z1: 띠의 바깥 끝 (벽보다 조금 밖). 안쪽 두께는 벽 안으로 0.3m
   const t = 0.3;
   B.box(x0, y0, z0, x1, y1, z0 + t, mat, opt);
@@ -475,7 +502,7 @@ function container(B, x0, y0, z0, along, hex, door = '+') {
   return y1;
 }
 // 가로등 (높이 h). 기둥만 부딪힌다
-function lightPole(B, x, z, h = 11, dir = [1, 0]) {
+export function lightPole(B, x, z, h = 11, dir = [1, 0]) {
   B.box(x - 0.16, 0, z - 0.16, x + 0.16, h, z + 0.16, 'paint', { tint: C.gray, noAo: true });
   B.box(x - 0.3, 0, z - 0.3, x + 0.3, 0.5, z + 0.3, 'concrete');
   const ax = x + dir[0] * 1.4, az = z + dir[1] * 1.4;
@@ -488,7 +515,7 @@ function bollard(B, x, z) {
   B.box(x - 0.35, 0.55, z - 0.35, x + 0.35, 0.68, z + 0.35, 'paint', { tint: C.dark });
 }
 // 콘크리트 방호벽 (1m 이하, 점프로 넘을 수 있음)
-function barrier(B, x, z, along = 'x') {
+export function barrier(B, x, z, along = 'x') {
   const [w, d] = along === 'x' ? [2.4, 0.6] : [0.6, 2.4];
   B.box(x, 0, z, x + w, 0.35, z + d, 'concrete');
   if (along === 'x') {
@@ -1042,6 +1069,114 @@ function crane(B, x0, z0 = 37, z1 = 80) {
 }
 
 // ── 바닥 그리드 (가로 4m 칸). 사람 충돌·총알 판정이 근처 상자만 보게 한다
+// 다 지은 Builder → 메시(재질마다 하나)·충돌 그리드·광선 판정. 두 맵이 같이 쓴다
+export function finishWorld(B, scene, renderer, bounds) {
+  // ── 같은 재질에서 다른 면에 완전히 덮인 면은 뺌 (같은 자리에 두 장이 겹쳐 번쩍이는 것 방지)
+  dropInner(B.groups);
+  for (const G of B.groups.values()) dropCovered(G);
+
+  // ── 메시 만들기 (재질마다 하나로 합쳐 한 번에 그림)
+  const meshes = [];
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  for (const [mat, G] of B.groups) {
+    const m = MATS[mat];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3));
+    geo.computeBoundingSphere();
+    const params = { map: m.tex ? getTexture(m.tex, Math.min(4, maxAniso)) : null, color: m.color ?? 0xffffff, vertexColors: true };
+    const material = m.basic ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
+    // 다른 재질끼리 같은 평면에 겹치면(벽 윗면과 지붕, 벽과 띠 등) 늘 같은 쪽이 앞에 보이게 순서를 줌.
+    // 순서가 없으면 화면마다 이긴 쪽이 바뀌어 번쩍번쩍 깜빡임
+    const tier = m.overlay ? 6 : LAYER[mat] || 0;
+    if (tier) { material.polygonOffset = true; material.polygonOffsetFactor = -0.5 * tier; material.polygonOffsetUnits = -tier; }
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = !m.overlay && !m.flat && !m.noShadow && !m.basic;
+    mesh.receiveShadow = !m.basic;
+    mesh.userData.mat = mat;
+    scene.add(mesh);
+    meshes.push(mesh);
+  }
+
+  const colliders = B.colliders;
+  const grid = new Grid(colliders, 4, ...(bounds || [-12, -12, 132, 104]));
+  // 사람 충돌용 (총알 전용 수면 판은 뺌)
+  const query = (x0, z0, x1, z1) => grid.query(x0, z0, x1, z1).filter((c) => !c.shot);
+
+  // 바닥 재질 (발소리용)
+  function surfaceAt(x, y, z) {
+    for (const c of grid.query(x - 0.36, z - 0.36, x + 0.36, z + 0.36)) {
+      if (c.shot || c.ghost) continue;
+      if (Math.abs(c.max[1] - y) < 0.06 && x >= c.min[0] - 0.36 && x <= c.max[0] + 0.36 && z >= c.min[2] - 0.36 && z <= c.max[2] + 0.36) return MATS[c.mat].sound || 'concrete';
+    }
+    return 'concrete';
+  }
+
+  // 광선 판정: 그리드 칸을 따라가며 가장 가까운 상자 (보이지 않는 경계벽은 통과)
+  function hitBox(c, o, d, inv, limit) {
+    let tmin = 0, tmax = limit, axis = -1, sign = 0;
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(d[k]) < 1e-12) {
+        if (o[k] < c.min[k] || o[k] > c.max[k]) return null;
+        continue;
+      }
+      let t1 = (c.min[k] - o[k]) * inv[k], t2 = (c.max[k] - o[k]) * inv[k];
+      let s = -1;
+      if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+      if (t1 > tmin) { tmin = t1; axis = k; sign = s; }
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+    return axis >= 0 ? [tmin, axis, sign] : null;
+  }
+  function raycast(o, d, maxDist = 300) {
+    const inv = [1 / d[0], 1 / d[1], 1 / d[2]];
+    const gx0 = grid.x0, gz0 = grid.z0, gx1 = grid.x0 + grid.nx * grid.cs, gz1 = grid.z0 + grid.nz * grid.cs;
+    let t0 = 0, t1 = maxDist;
+    for (const [k, lo, hi] of [[0, gx0, gx1], [2, gz0, gz1]]) {
+      if (Math.abs(d[k]) < 1e-12) { if (o[k] < lo || o[k] > hi) return null; continue; }
+      let a = (lo - o[k]) * inv[k], b = (hi - o[k]) * inv[k];
+      if (a > b) { const tt = a; a = b; b = tt; }
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    if (t0 > t1) return null;
+    const cs = grid.cs;
+    let cx = grid.ix(o[0] + d[0] * (t0 + 1e-6)), cz = grid.iz(o[2] + d[2] * (t0 + 1e-6));
+    const sx = d[0] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1;
+    const fx = Math.abs(d[0]) >= 1e-12, fz = Math.abs(d[2]) >= 1e-12;
+    const dX = fx ? cs / Math.abs(d[0]) : Infinity, dZ = fz ? cs / Math.abs(d[2]) : Infinity;
+    let tX = fx ? ((gx0 + (cx + (sx > 0 ? 1 : 0)) * cs) - o[0]) * inv[0] : Infinity;
+    let tZ = fz ? ((gz0 + (cz + (sz > 0 ? 1 : 0)) * cs) - o[2]) * inv[2] : Infinity;
+    const s = ++grid.stamp;
+    let bestT = maxDist, best = null, bestAxis = -1, bestSign = 0;
+    for (let guard = 0; guard < 400; guard++) {
+      for (const c of grid.cells[cz * grid.nx + cx]) {
+        if (c._s === s) continue;
+        c._s = s;
+        if (c.ghost) continue;
+        const h = hitBox(c, o, d, inv, bestT);
+        if (h && h[0] < bestT) { bestT = h[0]; best = c; bestAxis = h[1]; bestSign = h[2]; }
+      }
+      const exit = Math.min(tX, tZ, t1);
+      if (bestT <= exit || exit >= t1) break;
+      if (tX < tZ) { cx += sx; tX += dX; } else { cz += sz; tZ += dZ; }
+      if (cx < 0 || cx >= grid.nx || cz < 0 || cz >= grid.nz) break;
+    }
+    if (!best) return null;
+    const normal = [0, 0, 0]; normal[bestAxis] = bestSign;
+    return {
+      t: bestT,
+      point: [o[0] + d[0] * bestT, o[1] + d[1] * bestT, o[2] + d[2] * bestT],
+      normal, mat: best.mat, sound: MATS[best.mat].sound || 'concrete',
+    };
+  }
+
+  return { meshes, colliders, query, surfaceAt, raycast, grid };
+}
+
 class Grid {
   constructor(list, cs = 4, x0 = -12, z0 = -12, x1 = 132, z1 = 104) {
     this.cs = cs; this.x0 = x0; this.z0 = z0;
@@ -1289,108 +1424,8 @@ export function buildMap(scene, renderer) {
   B.box(-8, SEA_Y + 5, 119, 6, SEA_Y + 14, 129, 'paint', { collide: false, tint: C.house });
   for (let x = -54; x < -12; x += 6.2) B.box(x, SEA_Y + 5, 119.5, x + 6, SEA_Y + 5 + CH * (1 + (Math.round(x) & 1)), 128.5, 'container', { collide: false, tint: tint(BOX_COLORS[Math.abs(Math.round(x)) % BOX_COLORS.length]) });
 
-  // ── 같은 재질에서 다른 면에 완전히 덮인 면은 뺌 (같은 자리에 두 장이 겹쳐 번쩍이는 것 방지)
-  dropInner(B.groups);
-  for (const G of B.groups.values()) dropCovered(G);
-
-  // ── 메시 만들기 (재질마다 하나로 합쳐 한 번에 그림)
-  const meshes = [];
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  for (const [mat, G] of B.groups) {
-    const m = MATS[mat];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3));
-    geo.computeBoundingSphere();
-    const params = { map: m.tex ? getTexture(m.tex, Math.min(4, maxAniso)) : null, color: m.color ?? 0xffffff, vertexColors: true };
-    const material = m.basic ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
-    // 다른 재질끼리 같은 평면에 겹치면(벽 윗면과 지붕, 벽과 띠 등) 늘 같은 쪽이 앞에 보이게 순서를 줌.
-    // 순서가 없으면 화면마다 이긴 쪽이 바뀌어 번쩍번쩍 깜빡임
-    const tier = m.overlay ? 6 : LAYER[mat] || 0;
-    if (tier) { material.polygonOffset = true; material.polygonOffsetFactor = -0.5 * tier; material.polygonOffsetUnits = -tier; }
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.matrixAutoUpdate = false;
-    mesh.castShadow = !m.overlay && !m.flat && !m.noShadow && !m.basic;
-    mesh.receiveShadow = !m.basic;
-    mesh.userData.mat = mat;
-    scene.add(mesh);
-    meshes.push(mesh);
-  }
-
-  const colliders = B.colliders;
-  const grid = new Grid(colliders);
-  // 사람 충돌용 (총알 전용 수면 판은 뺌)
-  const query = (x0, z0, x1, z1) => grid.query(x0, z0, x1, z1).filter((c) => !c.shot);
-
-  // 바닥 재질 (발소리용)
-  function surfaceAt(x, y, z) {
-    for (const c of grid.query(x - 0.36, z - 0.36, x + 0.36, z + 0.36)) {
-      if (c.shot || c.ghost) continue;
-      if (Math.abs(c.max[1] - y) < 0.06 && x >= c.min[0] - 0.36 && x <= c.max[0] + 0.36 && z >= c.min[2] - 0.36 && z <= c.max[2] + 0.36) return MATS[c.mat].sound || 'concrete';
-    }
-    return 'concrete';
-  }
-
-  // 광선 판정: 그리드 칸을 따라가며 가장 가까운 상자 (보이지 않는 경계벽은 통과)
-  function hitBox(c, o, d, inv, limit) {
-    let tmin = 0, tmax = limit, axis = -1, sign = 0;
-    for (let k = 0; k < 3; k++) {
-      if (Math.abs(d[k]) < 1e-12) {
-        if (o[k] < c.min[k] || o[k] > c.max[k]) return null;
-        continue;
-      }
-      let t1 = (c.min[k] - o[k]) * inv[k], t2 = (c.max[k] - o[k]) * inv[k];
-      let s = -1;
-      if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
-      if (t1 > tmin) { tmin = t1; axis = k; sign = s; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-    return axis >= 0 ? [tmin, axis, sign] : null;
-  }
-  function raycast(o, d, maxDist = 300) {
-    const inv = [1 / d[0], 1 / d[1], 1 / d[2]];
-    const gx0 = grid.x0, gz0 = grid.z0, gx1 = grid.x0 + grid.nx * grid.cs, gz1 = grid.z0 + grid.nz * grid.cs;
-    let t0 = 0, t1 = maxDist;
-    for (const [k, lo, hi] of [[0, gx0, gx1], [2, gz0, gz1]]) {
-      if (Math.abs(d[k]) < 1e-12) { if (o[k] < lo || o[k] > hi) return null; continue; }
-      let a = (lo - o[k]) * inv[k], b = (hi - o[k]) * inv[k];
-      if (a > b) { const tt = a; a = b; b = tt; }
-      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    }
-    if (t0 > t1) return null;
-    const cs = grid.cs;
-    let cx = grid.ix(o[0] + d[0] * (t0 + 1e-6)), cz = grid.iz(o[2] + d[2] * (t0 + 1e-6));
-    const sx = d[0] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1;
-    const fx = Math.abs(d[0]) >= 1e-12, fz = Math.abs(d[2]) >= 1e-12;
-    const dX = fx ? cs / Math.abs(d[0]) : Infinity, dZ = fz ? cs / Math.abs(d[2]) : Infinity;
-    let tX = fx ? ((gx0 + (cx + (sx > 0 ? 1 : 0)) * cs) - o[0]) * inv[0] : Infinity;
-    let tZ = fz ? ((gz0 + (cz + (sz > 0 ? 1 : 0)) * cs) - o[2]) * inv[2] : Infinity;
-    const s = ++grid.stamp;
-    let bestT = maxDist, best = null, bestAxis = -1, bestSign = 0;
-    for (let guard = 0; guard < 400; guard++) {
-      for (const c of grid.cells[cz * grid.nx + cx]) {
-        if (c._s === s) continue;
-        c._s = s;
-        if (c.ghost) continue;
-        const h = hitBox(c, o, d, inv, bestT);
-        if (h && h[0] < bestT) { bestT = h[0]; best = c; bestAxis = h[1]; bestSign = h[2]; }
-      }
-      const exit = Math.min(tX, tZ, t1);
-      if (bestT <= exit || exit >= t1) break;
-      if (tX < tZ) { cx += sx; tX += dX; } else { cz += sz; tZ += dZ; }
-      if (cx < 0 || cx >= grid.nx || cz < 0 || cz >= grid.nz) break;
-    }
-    if (!best) return null;
-    const normal = [0, 0, 0]; normal[bestAxis] = bestSign;
-    return {
-      t: bestT,
-      point: [o[0] + d[0] * bestT, o[1] + d[1] * bestT, o[2] + d[2] * bestT],
-      normal, mat: best.mat, sound: MATS[best.mat].sound || 'concrete',
-    };
-  }
+  const W = finishWorld(B, scene, renderer);
+  const { meshes, colliders, query, surfaceAt, raycast } = W;
 
   // 부활 지점 24곳: 부두 11, 건물 1·2층 안 10, 선창·선교 3 (크레인·관제탑 꼭대기·옥상에는 없음)
   const face = (x, z, tx = 60, tz = 50) => Math.atan2(-(tx - x), -(tz - z));
@@ -1417,14 +1452,17 @@ export function buildMap(scene, renderer) {
 
   const sea = seaMesh();
   scene.add(sea);
+  meshes.push(sea);
   function update(t) {
     sea.material.uniforms.uT.value = t;
   }
 
   return {
     meshes, colliders, query, surfaceAt, raycast, spawns, targetPaths, mats: MATS,
-    ladders: B.ladders, pads: B.pads, indoorAt: darkAt, update,
+    ladders: B.ladders, pads: B.pads, indoorAt: darkIn(DARK), update,
     seaZ: SEA_Z, seaY: SEA_Y, deathY: DEATH_Y, center: [60, 0, 45], size: [120, 90],
+    id: 'harbor', name: '화물항', safeDist: 20, fog: [0xcfe3f4, 100, 230], snow: false,
+    speedAt: () => 1, iceAt: () => false, snowAt: () => false,
   };
 }
 

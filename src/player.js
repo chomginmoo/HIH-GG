@@ -3,6 +3,7 @@ import { MOVE, BODY } from './config.js';
 
 const EPS = 1e-4;
 const CLIMB = 4.0;      // 사다리 오르내리는 속도 (m/s)
+const ICE = { friction: 0.9, accel: 2.2 }; // 얼음: 멈추는 데 약 2초, 최고 속도까지 약 0.5초
 
 export class Player {
   // world: buildMap() 결과 (query·ladders·pads). 옛 방식처럼 상자 배열만 줘도 된다
@@ -243,7 +244,8 @@ export class Player {
       const sp = Math.hypot(v[0], v[2]);
       let spF = 0;
       if (sp > 0) {
-        const drop = Math.max(sp, MOVE.stopSpeed) * MOVE.friction * dt;
+        // 얼음 위(input.ice): 마찰이 아주 작아 멈추는 데 오래 걸리고 미끄러짐
+        const drop = input.ice ? sp * ICE.friction * dt : Math.max(sp, MOVE.stopSpeed) * MOVE.friction * dt;
         const ns = Math.max(0, sp - drop) / sp;
         v[0] *= ns; v[2] *= ns;
         spF = sp * ns;
@@ -253,7 +255,7 @@ export class Player {
         const cur = v[0] * wx + v[2] * wz;
         const add = speed - cur;
         if (add > 0) {
-          const as = Math.min(MOVE.groundAccel * speed * dt, add);
+          const as = Math.min((input.ice ? ICE.accel : MOVE.groundAccel) * speed * dt, add);
           v[0] += wx * as; v[2] += wz * as;
         }
         // 옆으로 비틀며 가속해도 최고 속도를 넘지 않게 (연속 점프로 빨라지는 것 방지)
