@@ -768,6 +768,9 @@ export function buildSnowMap(scene, renderer) {
   }
   B.flat(-200, -200, 320, 330, -0.05, 'snow');
 
+  // 지하 통로: 다 지은 뒤에 넣어서 벽 색은 그대로, 눈송이·손에 든 총만 어둡게
+  DARK.push({ x0: 0, x1: 120, y0: -4.6, y1: -0.6, z0: 0, z1: 90, k: 0.62 });
+
   const W = finishWorld(B, scene, renderer);
 
   // 부활 지점 24곳: 골목 7, 건물 안 8, 광장·동쪽 길 5, 숲·남쪽 4 (적이 15m 안에 없고 안 보이는 곳)

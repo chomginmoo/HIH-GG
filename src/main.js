@@ -1379,7 +1379,7 @@ function frame() {
   fx.update(dt);
   if (state === 'play') rockets.update(dt, rocketTargets, onRocketBoom); else if (rockets.list.length) rockets.clear();
   world.update(now);
-  snowFx.update(dt, camera);
+  snowFx.update(dt, camera, state === 'play' ? vm.light : 1);
 
   if (state === 'play') playFrame(dt, now);
   else menuFrame(dt);

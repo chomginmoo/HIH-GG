@@ -107,9 +107,13 @@ export class SnowFx {
     this.prints.instanceColor.needsUpdate = true;
   }
 
-  update(dt, camera) {
+  // light: 실내 밝기 (바깥 1, 건물 안 0.6~0.8) → 건물 안에서는 눈이 안 보이게
+  update(dt, camera, light = 1) {
     if (!this.on) return;
     this.t += dt;
+    const op = Math.max(0, Math.min(1, (light - 0.85) / 0.15));
+    this.flakes.material.opacity = 0.95 * op;
+    this.flakes.visible = op > 0.02;
     // 눈송이: 상자 좌표 안에서 떨어뜨리고, 카메라 둘레로 감싸서(바닥에 닿으면 위로) 보여 줌
     const L = this.local, P = this.flakes.geometry.attributes.position.array;
     const cx = camera.position.x - BOX[0] / 2, cy = camera.position.y - 8, cz = camera.position.z - BOX[2] / 2;
