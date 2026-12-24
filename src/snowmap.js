@@ -1,7 +1,7 @@
 // 두 번째 맵: 눈 덮인 마을 (계획서 8장). 좌표: x 0→120 (서→동), z 0→90 (북→남), y 위. 1 = 1m.
 // 근접전 위주: 집 15채(단층집 5·2층집 7·상점 3, 그중 3채는 잠김), 여관·교회·제재소·기차역(+객차 2량),
 // 북쪽 얼어붙은 강(돌다리 2개, 미끄러움), 남서쪽 숲, 가운데 동쪽 광장, 지하 통로(깊이 -4m, 폭 2.5m).
-// 건물은 2층까지, 지붕에는 못 올라감. 점프대·구름다리·높은 저격 자리 없음.
+// 건물은 2층까지, 2층 건물은 천장 해치 사다리로 지붕에 올라감. 점프대·구름다리 없음.
 import { Builder, MATS, tint, finishWorld, darkIn, rail, ladder, crate, barrel } from './map.js';
 
 // ── 색
@@ -60,19 +60,48 @@ function frame(B, ox, oz, w, d, rot) {
   return F;
 }
 
+// 로컬 상자에서 h(로컬 [x0, z0, x1, z1]) 부분을 뺀 나머지만 (최대 4조각)
+function cutBox(F, x0, y0, z0, x1, y1, z1, mat, opt, h) {
+  if (!h || h[2] <= x0 || h[0] >= x1 || h[3] <= z0 || h[1] >= z1) { F.box(x0, y0, z0, x1, y1, z1, mat, opt); return; }
+  const za = Math.max(z0, h[1]), zb = Math.min(z1, h[3]);
+  if (h[1] - z0 > 1e-3) F.box(x0, y0, z0, x1, y1, h[1], mat, opt);
+  if (z1 - h[3] > 1e-3) F.box(x0, y0, h[3], x1, y1, z1, mat, opt);
+  if (h[0] - x0 > 1e-3) F.box(x0, y0, za, h[0], y1, zb, mat, opt);
+  if (x1 - h[2] > 1e-3) F.box(h[2], y0, za, x1, y1, zb, mat, opt);
+}
+// 지붕 해치: 2층 천장에서 지붕으로 나가는 구멍 (로컬 x hx~hx+1, z 0.45~1.45) + 사다리.
+// 구멍 위 지붕 단(0~2단)을 비우고, 사다리 꼭대기에서 남쪽(로컬 +z) 3단째 위로 올라섬
+const HATCH = (hx) => [hx, 0.45, hx + 1.0, 1.45];
+function roofHatch(B, F, h, floorY, roofY) {
+  const cx = (h[0] + h[2]) / 2, p = F.T(cx, h[3]), n = F.N(0, -1);
+  const face = n[0] > 0 ? '+x' : n[0] < 0 ? '-x' : n[1] > 0 ? '+z' : '-z';
+  ladder(B, { x: p[0], z: p[1], y0: floorY, y1: roofY + 1.2, face, t: K.dark });
+  // 사다리 뒤 받침판 (바닥~천장): 오를 때 몸이 사다리 너머로 밀려 나가지 않게
+  F.box(h[0], floorY, h[3], h[2], roofY, h[3] + 0.08, 'wood', { tint: K.wood });
+  // 천장 구멍 테두리
+  const o = { collide: false, tint: K.dark, noAo: true };
+  F.box(h[0] - 0.08, roofY - 0.28, h[1] - 0.08, h[2] + 0.08, roofY - 0.2, h[1], 'wood', o);
+  F.box(h[0] - 0.08, roofY - 0.28, h[3], h[2] + 0.08, roofY - 0.2, h[3] + 0.08, 'wood', o);
+  F.box(h[0] - 0.08, roofY - 0.28, h[1], h[0], roofY - 0.2, h[3], 'wood', o);
+  F.box(h[2], roofY - 0.28, h[1], h[2] + 0.08, roofY - 0.2, h[3], 'wood', o);
+  // 열어 둔 뚜껑 (지붕 위, 보기만)
+  F.box(h[0], roofY + 0.3, h[1] - 0.06, h[2], roofY + 1.3, h[1], 'wood', { collide: false, tint: K.wood });
+}
+
 // 계단식 박공지붕 (보기 + 충돌). 로컬 x 방향이 용마루. y0 에서 시작, 단마다 0.3m 오르고 0.8m 안으로
-function gable(F, w, d, y0, roofT, snowy) {
+// hatch: 지붕 해치 구멍 (로컬 [x0, z0, x1, z1]) — 그 자리의 단을 비움
+function gable(F, w, d, y0, roofT, snowy, hatch) {
   const steps = Math.ceil((d / 2 + 0.3) / 0.8);
   for (let i = 0; i < steps; i++) {
     const z0 = -0.35 + i * 0.8, z1 = d + 0.35 - i * 0.8;
     if (z1 - z0 < 0.4) break;
     const ya = y0 + i * 0.3, yb = ya + 0.3;
-    F.box(-0.35, ya, z0, w + 0.35, yb, z1, 'shingle', { tint: roofT, noAo: true });
+    cutBox(F, -0.35, ya, z0, w + 0.35, yb, z1, 'shingle', { tint: roofT, noAo: true }, hatch);
     // 단마다 앞뒤로 쌓인 눈 (집마다 모양을 조금씩 다르게)
     if (snowy[i % snowy.length]) {
       const sw = Math.min(0.8, (z1 - z0) / 2);
-      F.box(-0.3, yb, z0 + 0.02, w + 0.3, yb + 0.1, z0 + sw, 'drift', { collide: false, noAo: true });
-      F.box(-0.3, yb, z1 - sw, w + 0.3, yb + 0.1, z1 - 0.02, 'drift', { collide: false, noAo: true });
+      cutBox(F, -0.3, yb, z0 + 0.02, w + 0.3, yb + 0.1, z0 + sw, 'drift', { collide: false, noAo: true }, hatch);
+      cutBox(F, -0.3, yb, z1 - sw, w + 0.3, yb + 0.1, z1 - 0.02, 'drift', { collide: false, noAo: true }, hatch);
     }
   }
   // 굴뚝
@@ -81,15 +110,19 @@ function gable(F, w, d, y0, roofT, snowy) {
 }
 
 // 창문 구멍 (1층은 점프로 넘을 수 있게 창턱 0.6m, 위 2.6m)
-const WIN1 = (a) => ({ a, b: a + 1.2, y0: 0.6, y1: 2.6 });
-const WIN2 = (a, f = 3.5) => ({ a, b: a + 1.2, y0: f + 0.9, y1: f + 2.1 });
+// 창문 (예전 1.2m 폭에서 양쪽 0.2m 씩 넓힘). 2층 창문도 창턱 0.6m 라 점프로 넘어 뛰어내릴 수 있음
+const WIN1 = (a) => ({ a: a - 0.2, b: a + 1.4, y0: 0.6, y1: 2.7 });
+const WIN2 = (a, f = 3.5) => ({ a: a - 0.2, b: a + 1.4, y0: f + 0.6, y1: f + 2.6 });
 const DOOR = (a, w = 1.2) => ({ a, b: a + w, y0: 0, y1: 2.3 });
 const WT = 0.25; // 벽 두께
 
 // 잠긴 집: 구멍 대신 그림 (엄폐물)
 function lockedWalls(F, w, d, h, wallT, wins) {
   F.box(0, 0, 0, w, h, d, 'timber', { tint: wallT });
-  for (const [axis, c, dir, a, y0, y1, mat] of wins) F.decal(axis, c, a, a + 1.2, y0, y1, dir, mat);
+  for (const [axis, c, dir, a, y0, y1, mat] of wins) {
+    if (mat === 'window') F.decal(axis, c, a - 0.2, a + 1.4, y0 > 3 ? y0 - 0.3 : y0 - 0.2, y0 > 3 ? y1 + 0.4 : y1 + 0.5, dir, mat);
+    else F.decal(axis, c, a, a + 1.2, y0, y1, dir, mat);
+  }
 }
 
 // 집 기본형 ① 단층집 8×8m, 높이 약 4m: 방 2칸, 창문 4개, 문 2개
@@ -163,8 +196,10 @@ function house2(B, ox, oz, rot, look) {
   F.box(0.4, F1, 0.4, 2.4, F1 + 0.55, 2.6, 'wood');                    // 침대
   F.box(0.4, F1, 5.2, 2.4, F1 + 0.55, 7.4, 'wood');
   F.box(3.8, F1, 6.9, 5.0, F1 + 1.6, 7.7, 'wood', { tint: K.wood });  // 옷장
-  F.box(WT, H - 0.2, WT, w - WT, H, d - WT, 'timber', { tint: K.trim, collide: false, under: true });
-  gable(F, w, d, H, look.roof, look.snowy);
+  const hatch = HATCH(3.0);
+  cutBox(F, WT, H - 0.2, WT, w - WT, H, d - WT, 'timber', { tint: K.trim, collide: false, under: true }, hatch);
+  roofHatch(B, F, hatch, F1, H);
+  gable(F, w, d, H, look.roof, look.snowy, hatch);
   return F.rect(0, 0, w, d);
 }
 
@@ -204,21 +239,23 @@ function shop(B, ox, oz, rot, look) {
     crate(B, c1[0], c1[1], F1); crate(B, c2[0], c2[1], F1); crate(B, c3[0], c3[1], F1 + 1);
     const c4 = F.rect(3.0, 7.0, 4.0, 8.0); crate(B, c4[0], c4[1], F1);
     const b1 = F.rect(5.8, 7.2, 6.4, 7.8); barrel(B, b1[0], b1[1], F1, K.green);
-    F.box(WT, H - 0.2, WT, w - WT, H, d - WT, 'timber', { tint: K.trim, collide: false, under: true });
+    look.hatch = HATCH(3.1);
+    cutBox(F, WT, H - 0.2, WT, w - WT, H, d - WT, 'timber', { tint: K.trim, collide: false, under: true }, look.hatch);
+    roofHatch(B, F, look.hatch, F1, H);
     // 간판
     F.box(1.5, 2.75, d + 0.02, 5.5, 3.25, d + 0.12, 'wood', { tint: K.red, collide: false });
   }
-  gable(F, w, d, H, look.roof, look.snowy);
+  gable(F, w, d, H, look.roof, look.snowy, look.hatch);
   return F.rect(0, 0, w, d);
 }
 
 
 // ── 큰 건물 (돌리지 않음, 세상 좌표)
-const W1 = (a, b = a + 1.2) => ({ a, b, y0: 0.6, y1: 2.6 });
-const W2 = (a, f = 3.5) => ({ a, b: a + 1.2, y0: f + 0.9, y1: f + 2.1 });
+const W1 = (a, b = a + 1.2) => ({ a: a - 0.2, b: b + 0.2, y0: 0.6, y1: 2.7 });
+const W2 = (a, f = 3.5) => ({ a: a - 0.2, b: a + 1.4, y0: f + 0.6, y1: f + 2.6 });
 const DR = (a, b, h = 2.4) => ({ a, b, y0: 0, y1: h });
 
-// 여관 x 44~62, z 14~30 (18×16m): 1층 식당·바, 2층 객실 6칸과 복도, 지하 저장고(통로 입구)
+// 여관 x 44~62, z 14~30 (18×16m): 1층 식당·바, 2층 트인 방, 지하 저장고(통로 입구)
 function inn(B) {
   const x0 = 44, x1 = 62, z0 = 14, z1 = 30, F1 = 3.5, H = 7.0;
   const st = { tint: K.stone }, tb = { tint: tint(0x6e4a32) };
@@ -251,26 +288,27 @@ function inn(B) {
   rail(B, 'z', 24, 28.8, 50.75, 0, { tint: K.wood });
   rail(B, 'z', 24, 28.8, 53.25, 0, { tint: K.wood });
   rail(B, 'x', 50.75, 53.25, 28.8, 0, { tint: K.wood });
-  // 2층: 복도(z 21~23)와 객실 6칸 (북 3, 남 3)
-  const dw = (a) => ({ a, b: a + 1.0, y0: F1, y1: F1 + 2.3 });
-  const ct = { tint: tint(0xd8c8a8), noTrim: true };
-  B.wall('x', x0 + 0.3, x1 - 0.3, 20.85, 21.0, F1, H, 'timber', [dw(46.5), dw(52), dw(57.5)], ct);
-  B.wall('x', x0 + 0.3, 60.35, 23.0, 23.15, F1, H, 'timber', [dw(46.5), dw(52), dw(57.5)], ct);
-  for (const x of [49.7, 55.2]) {
-    B.box(x, F1, z0 + 0.3, x + 0.15, H, 20.85, 'timber', ct);
-    B.box(x, F1, 23.15, x + 0.15, H, z1 - 0.3, 'timber', ct);
+  // 2층: 칸막이 없는 넓은 방 하나 (엄폐물 몇 개만)
+  rail(B, 'z', 24.3, 28.5, 60.5, F1, { tint: K.wood });            // 계단 구멍 난간
+  rail(B, 'x', 60.5, 61.7, 28.5, F1, { tint: K.wood });            // (북쪽 z 24.3 이 계단 나오는 곳)
+  B.box(x0 + 0.3, F1, 15, x0 + 2.4, F1 + 0.55, 17.2, 'wood');      // 침대 2개 (서쪽 벽)
+  B.box(x0 + 0.3, F1, 26.8, x0 + 2.4, F1 + 0.55, 29.0, 'wood');
+  for (const [x, z] of [[49.5, 19.5], [55.5, 24.5]]) {             // 탁자 + 의자
+    B.box(x, F1, z, x + 1.6, F1 + 0.8, z + 1.2, 'wood');
+    B.box(x + 0.5, F1, z - 0.7, x + 1.1, F1 + 0.45, z - 0.2, 'wood', { tint: K.wood });
+    B.box(x + 0.5, F1, z + 1.4, x + 1.1, F1 + 0.45, z + 1.9, 'wood', { tint: K.wood });
   }
-  B.box(60.35, F1, 23.15, 60.5, H, z1 - 0.3, 'timber', ct);   // 계단과 남쪽 객실 사이
-  for (const x of [44.6, 50.1, 55.6]) {
-    B.box(x, F1, 14.5, x + 1.9, F1 + 0.55, 16.6, 'wood');           // 침대 (북)
-    B.box(x + 2.8, F1, 14.5, x + 3.9, F1 + 1.5, 15.2, 'wood', { tint: K.wood });
-    B.box(x, F1, 27.4, x + 1.9, F1 + 0.55, 29.5, 'wood');           // 침대 (남)
-    B.flat(x, 17.5, x + 3.5, 20.5, F1 + 0.02, 'rug');
-  }
-  B.box(x0 + 0.3, H - 0.2, z0 + 0.3, x1 - 0.3, H, z1 - 0.3, 'timber', { tint: K.trim, collide: false, under: true });
-  // 지붕 (x 방향 용마루)
+  B.box(52, F1, z1 - 1.0, 54.5, F1 + 1.4, z1 - 0.3, 'wood', { tint: K.wood }); // 찬장 (남쪽 벽)
+  crate(B, 58.2, 15, F1); crate(B, 59.3, 15, F1); crate(B, 58.75, 15, F1 + 1);
+  barrel(B, 46.5, 22.4, F1, K.red);
+  B.flat(48, 18, 58, 26, F1 + 0.02, 'rug');
+  // 천장 + 지붕 해치 (로컬 x 10~11 → 세상 x 54~55, 북쪽 벽 가까이)
   const F = frame(B, x0, z0, x1 - x0, z1 - z0, 0);
-  gable(F, x1 - x0, z1 - z0, H, tint(0x7a2f2f), [1, 0, 1, 1, 0, 1]);
+  const hatch = HATCH(10);
+  cutBox(F, 0.3, H - 0.2, 0.3, x1 - x0 - 0.3, H, z1 - z0 - 0.3, 'timber', { tint: K.trim, collide: false, under: true }, hatch);
+  roofHatch(B, F, hatch, F1, H);
+  // 지붕 (x 방향 용마루)
+  gable(F, x1 - x0, z1 - z0, H, tint(0x7a2f2f), [1, 0, 1, 1, 0, 1], hatch);
   // 간판
   B.box(51, 2.7, z1 + 0.02, 55, 3.3, z1 + 0.14, 'wood', { tint: tint(0x2f4a3a), collide: false });
   B.box(51.4, 2.85, z1 + 0.14, 54.6, 3.15, z1 + 0.16, 'paint', { tint: tint(0xe8c860), collide: false });
@@ -328,6 +366,7 @@ function sawmill(B) {
   const x0 = 6, x1 = 28, z0 = 55, z1 = 68, H = 5.5, F1 = 3.5;
   const tb = { tint: tint(0x8a5a36) };
   const BAY = (a, b) => ({ a, b, y0: 1.2, y1: 3.0 });   // 허리 높이 위로 트인 칸
+  const W2 = (a) => ({ a: a - 0.2, b: a + 1.4, y0: 4.1, y1: 5.15 }); // 다락 창 (벽 높이 5.5m)
   B.wall('x', x0, x1, z0, z0 + 0.25, 0, H, 'timber', [DR(9, 11.4), BAY(15, 19), BAY(25, 27.2), W2(7.5), W2(11.5)], tb);
   B.wall('x', x0, x1, z1 - 0.25, z1, 0, H, 'timber', [BAY(8, 12), DR(15, 17.4), BAY(20, 26), W2(9)], tb);
   B.wall('z', z0 + 0.25, z1 - 0.25, x0, x0 + 0.25, 0, H, 'timber', [BAY(58, 61), W1(64), W2(57), W2(63)], tb);
@@ -722,7 +761,7 @@ export function buildSnowMap(scene, renderer) {
   shed(B, 90, 56, 94, 59); spruce(B, 102, 57.5); spruce(B, 114, 63); shed(B, 75, 58.5, 79, 61.5);
   woodstack(B, 68.4, 60, 70.4, 62.5); shed(B, 31, 70, 35, 73); haywagon(B, 47, 70, 50, 72.4);
   spruce(B, 64, 73); spruce(B, 72, 77); spruce(B, 42, 78.5); spruce(B, 52, 66.5);
-  woodstack(B, 76, 65.6, 77.6, 68.2); woodstack(B, 80.4, 67.8, 82, 70.4); spruce(B, 108, 67.5, 0.9);
+  woodstack(B, 76, 65.6, 77.6, 68.2); woodstack(B, 80.4, 67.8, 82, 70.4); spruce(B, 100.5, 63.5, 0.9);
   // 숲 덤불, 선로 뒤 좁은 길 (지그재그)
   spruce(B, 3, 60); spruce(B, 22, 74.5); spruce(B, 35.5, 75.5); spruce(B, 8.5, 83.5); spruce(B, 40.5, 84.5); spruce(B, 21, 87.6, 0.9);
   for (const x of [58, 80, 106]) { woodstack(B, x, 88.6, x + 1.4, 90); woodstack(B, x + 4, 87.6, x + 5.4, 89.0); }
@@ -788,7 +827,7 @@ export function buildSnowMap(scene, renderer) {
     { name: '광장', a: [65.5, 0, 39], b: [80.5, 0, 39], speed: 3.6 },
     { name: '큰길', a: [2, 0, 52], b: [36, 0, 52], speed: 4.2, jumpy: true },
     { name: '지하 통로', a: [56, -4, 32.5], b: [90, -4, 32.5], speed: 3.4 },
-    { name: '여관 2층 복도', a: [45.5, 3.5, 22], b: [59.5, 3.5, 22], speed: 3.0 },
+    { name: '여관 2층', a: [46, 3.5, 22], b: [58, 3.5, 22], speed: 3.0 },
   ];
 
   const inside = (x, z, rc, m = 0) => x > rc[0] - m && x < rc[2] + m && z > rc[1] - m && z < rc[3] + m;
